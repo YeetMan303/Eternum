@@ -10,13 +10,13 @@ The catalog is defined once in `Source/Eternum/Appearance.cpp`. It currently exp
 
 ## Catalog configuration
 
-The active set and defaults are configuration, not code. Add these values to `Config/DefaultGame.ini` when the asset owner selects the supplied options:
+The shipped `Config/DefaultGame.ini` contains this explicit configuration. It keeps every current option active because the owner has not yet identified the supplied armor and helmet:
 
 ```ini
 [Eternum.Appearance.Catalog]
-Chest.Active=0
+Chest.Active=0,1,2,3
 Chest.Default=0
-Helmet.Active=0
+Helmet.Active=0,1,2,3
 Helmet.Default=0
 Accent.Active=0,1,2,3,4,5
 Accent.Default=0
@@ -43,7 +43,7 @@ Location=0
 Logo=14433774
 ```
 
-On first load, version 2 migrates `Eternum.Armory.Style` and `Eternum.Armory.Logo`. The existing mixed-radix code remains `4 * 4 * 6 * 5 * 3 = 1440` combinations, so old encoded values decode without a remap. Invalid legacy style values use catalog defaults and emit a warning.
+On first load, version 2 migrates `Eternum.Armory.Style` and `Eternum.Armory.Logo`. The existing mixed-radix code remains `4 * 4 * 6 * 5 * 3 = 1440` combinations, so old encoded values decode without a remap. Invalid legacy style values use catalog defaults and emit a warning. Saves with a version newer than 2 are rejected with a warning and are not overwritten.
 
 ## Theater compatibility
 
@@ -51,7 +51,7 @@ On first load, version 2 migrates `Eternum.Armory.Style` and `Eternum.Armory.Log
 
 ## Verification status
 
-- Added Unreal automation tests: `Eternum.Character.Encoding`, `.Migration`, `.RetiredFallback`, and `.TheaterCompatibility`.
+- Added Unreal automation tests: `Eternum.Character.Encoding`, `.Migration`, `.ConfigMigration`, `.RetiredFallback`, `.BotSeats`, `.TheaterCompatibility`, and `.TheaterFixture`. The fixture test serializes a legacy ETF v3 record and loads it through the real Theater reader.
 - `Appearance.h` and `Appearance.cpp` use no UObject types and can be compiled with a standalone test main.
 - **Uncompiled against UE 5.9:** UE 5.9 is unavailable on this machine. `vswhere.exe` and `cl.exe` were also unavailable when this branch was prepared, so the requested standalone MSVC check could not run.
 - Runtime, replication, respawn, rematch, asset, Armory preview, and Theater playback behavior remain unverified.

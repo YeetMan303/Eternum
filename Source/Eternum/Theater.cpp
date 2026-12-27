@@ -22,6 +22,9 @@
 #include "Misc/Crc.h"
 #include "Misc/CommandLine.h"
 #include "HAL/FileManager.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 #include "UnrealClient.h"
 
 namespace Theater
@@ -63,7 +66,16 @@ struct FSession
     float Duration() { return At(Frames.Num()-1).Time-At(0).Time; }
 };
 static FSession S;
-static FString Path(){const bool Test=FParse::Param(FCommandLine::Get(),TEXT("RecordTrial")) || FParse::Param(FCommandLine::Get(),TEXT("TheaterTrial")); return FPaths::ProjectSavedDir()/(Test?TEXT("Theater/Test.etf"):TEXT("Theater/Last.etf"));}
+#if WITH_DEV_AUTOMATION_TESTS
+static FString AutomationPath;
+#endif
+static FString Path(){
+#if WITH_DEV_AUTOMATION_TESTS
+ if(!AutomationPath.IsEmpty())return AutomationPath;
+#endif
+ const bool Test=FParse::Param(FCommandLine::Get(),TEXT("RecordTrial")) || FParse::Param(FCommandLine::Get(),TEXT("TheaterTrial"));
+ return FPaths::ProjectSavedDir()/(Test?TEXT("Theater/Test.etf"):TEXT("Theater/Last.etf"));
+}
 
 static bool Save()
 {
@@ -254,6 +266,34 @@ static void Show(AFoundry* E,APlayerController* P)
         }
     }
 }
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumCharacterTheaterFixture, "Eternum.Character.TheaterFixture",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumCharacterTheaterFixture::RunTest(const FString& Parameters){
+ AutomationPath=FPaths::ProjectSavedDir()/TEXT("Theater/CharacterLegacyFixture.etf");
+ IFileManager::Get().MakeDirectory(*FPaths::GetPath(AutomationPath),true);
+ FFrame Frames[2]{};
+ for(int Index=0;Index<2;Index++){
+  Frames[Index].Time=float(Index);Frames[Index].Alive=1;
+  auto& Pilot=Frames[Index].Pilots[0];Pilot.Fov=90;Pilot.Brand=EternumAppearance::DefaultLogo;
+  Pilot.Suit=111;Pilot.HP=100;Pilot.Shield=100;Pilot.Team=0;Pilot.Clip=0;Pilot.Weapon=0;Pilot.Spare=1;Pilot.Slot=1;
+ }
+ constexpr char Map[]="ETM1";
+ FHeader Header{Magic,2,uint32(sizeof(Map)-1),0};
+ TArray<uint8> Bytes;Bytes.SetNumUninitialized(sizeof(Header)+Header.MapBytes+sizeof(Frames));
+ auto* Data=Bytes.GetData()+sizeof(Header);
+ FMemory::Memcpy(Data,Map,Header.MapBytes);FMemory::Memcpy(Data+Header.MapBytes,Frames,sizeof(Frames));
+ Header.Checksum=FCrc::MemCrc32(Data,Bytes.Num()-sizeof(Header));
+ FMemory::Memcpy(Bytes.GetData(),&Header,sizeof(Header));
+ const bool Written=FFileHelper::SaveArrayToFile(Bytes,*AutomationPath);
+ S=FSession{};
+ TestTrue(TEXT("Legacy ETF v3 fixture writes"),Written);
+ TestTrue(TEXT("Legacy ETF v3 fixture loads through Theater path"),Written&&Read());
+ TestEqual(TEXT("Loaded ETF fixture retains legacy suit code"),S.Frames.Num()?int32(S.Frames[0].Pilots[0].Suit):-1,111);
+ S=FSession{};IFileManager::Get().Delete(*AutomationPath);AutomationPath.Empty();
+ return true;
+}
+#endif
 } // Theater
 
 void TheaterFlush(AFoundry* E)

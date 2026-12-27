@@ -77,6 +77,14 @@ void AVanguard::ApplyArmor()
         Skin(C,Asset);
         if(!C->IsRegistered())C->RegisterComponent();
     };
+    auto Mount=[&](UStaticMeshComponent* C,FName Bone,FVector Center,FRotator Rotation,float Scale=1.f){
+        auto* Parent=C==WristMark.Get()?Arms.Get():Body;
+        if(C->GetAttachParent()!=Parent || C->GetAttachSocketName()!=Bone)
+            C->AttachToComponent(Parent,FAttachmentTransformRules::KeepRelativeTransform,Bone);
+        const FTransform FitPose(Rotation,Center,FVector(Scale));
+        C->SetRelativeTransform(FitPose.GetRelativeTransform(Bind(Bone)));
+        if(!C->IsRegistered())C->RegisterComponent();
+    };
     const FVector Chest=Bind(TEXT("spine_05")).GetLocation()-FVector(0,0,4);
     Fit(ArmorParts[0],Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Chest,ArmorStyle))),TEXT("spine_05"),Chest,Facing);
     auto* Shoulder=Geometry(ArmorStyle==3?TEXT("HeliosShoulder"):TEXT("CarbinePauldron"));
@@ -102,21 +110,33 @@ void AVanguard::ApplyArmor()
     ArmorParts[5]->SetVisibility(BadgeStyle>0);
     WristMark->SetVisibility(BadgeStyle>0 && Wrist);
     if(BadgeStyle<=0)return;
-    auto* Badge=Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Emblem,FMath::Clamp(BadgeStyle,1,3))));
-    if(Wrist){
-        const FVector Hand=Bind(TEXT("hand_l")).GetLocation();
-        const FVector Elbow=Bind(TEXT("lowerarm_l")).GetLocation();
-        const FVector Center=FMath::Lerp(Hand,Elbow,.25)+FVector(0,4.75,0);
-        const FVector Axis=(Elbow-Hand).GetSafeNormal();
-        const FRotator BadgePose=FRotationMatrix::MakeFromZX(Axis,FVector(0,1,0)).Rotator();
-        Fit(ArmorParts[5],Badge,TEXT("lowerarm_l"),FMath::Lerp(Hand,Elbow,.31)+BadgePose.Vector()*7.25,BadgePose,.80f);
-        Fit(WristMark,Badge,TEXT("lowerarm_l"),Center,FRotator(0,90,42),.87f);
+    const FVector Hand=Bind(TEXT("hand_l")).GetLocation();
+    const FVector Elbow=Bind(TEXT("lowerarm_l")).GetLocation();
+    const FVector WristCenter=FMath::Lerp(Hand,Elbow,.25)+FVector(0,4.75,0);
+    const FRotator WristPose=FRotationMatrix::MakeFromZX((Elbow-Hand).GetSafeNormal(),FVector(0,1,0)).Rotator();
+    if(!EternumAppearance::HasBaseMesh(EternumAppearance::Emblem,BadgeStyle)){
+        // Custom has no Forge base mesh. Clear prior geometry, retain a correctly
+        // attached mount, then render only the pixel stamp below.
+        ArmorParts[5]->SetStaticMesh(nullptr);WristMark->SetStaticMesh(nullptr);
+        if(Wrist){
+            Mount(ArmorParts[5],TEXT("lowerarm_l"),FMath::Lerp(Hand,Elbow,.31)+WristPose.Vector()*7.25,WristPose,.80f);
+            Mount(WristMark,TEXT("lowerarm_l"),WristCenter,FRotator(0,90,42),.87f);
+        }else{
+            const double Side=BadgeLocation==1?1.:-1.;
+            Mount(ArmorParts[5],TEXT("spine_05"),Chest+FVector(Side*8.4,15.95,-1.45),FRotator(0,90+Side*14,0),.87f);
+        }
     }else{
-        const double Side=BadgeLocation==1?1.:-1.;
-        Fit(ArmorParts[5],Badge,TEXT("spine_05"),Chest+FVector(Side*8.4,15.95,-1.45),
-            FRotator(0,90+Side*14,0),.87f);
+        auto* Badge=Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Emblem,BadgeStyle)));
+        if(Wrist){
+            Fit(ArmorParts[5],Badge,TEXT("lowerarm_l"),FMath::Lerp(Hand,Elbow,.31)+WristPose.Vector()*7.25,WristPose,.80f);
+            Fit(WristMark,Badge,TEXT("lowerarm_l"),WristCenter,FRotator(0,90,42),.87f);
+        }else{
+            const double Side=BadgeLocation==1?1.:-1.;
+            Fit(ArmorParts[5],Badge,TEXT("spine_05"),Chest+FVector(Side*8.4,15.95,-1.45),
+                FRotator(0,90+Side*14,0),.87f);
+        }
+        return;
     }
-    if(BadgeStyle!=4)return;
     auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     if(!Cube)return;
     auto Stamp=[&](UStaticMeshComponent* Mount,bool View){

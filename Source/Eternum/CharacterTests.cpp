@@ -1,4 +1,5 @@
 #include "Appearance.h"
+#include "Slayer.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -19,6 +20,7 @@ bool FEternumCharacterEncoding::RunTest(const FString& Parameters)
     for (int Slot = 0; Slot < EternumAppearance::SlotCount; ++Slot)
         TestEqual(TEXT("Decoded cosmetic matches source"), Decoded.Values[Slot], Source.Values[Slot]);
     TestEqual(TEXT("All legacy appearance values fit the historical Theater bound"), EternumAppearance::EncodedCount, 1440);
+    TestFalse(TEXT("Custom emblem has no base mesh asset"), EternumAppearance::HasBaseMesh(EternumAppearance::Emblem, 4));
     return true;
 }
 
@@ -48,6 +50,20 @@ bool FEternumCharacterRetiredFallback::RunTest(const FString& Parameters)
     TestEqual(TEXT("Retired helmet uses configured default"), Appearance.Values[EternumAppearance::Helmet], 1);
     TestEqual(TEXT("Out-of-range accent uses configured default"), Appearance.Values[EternumAppearance::Accent], 0);
     TestEqual(TEXT("Invalid logo uses default"), Appearance.Logo, EternumAppearance::DefaultLogo);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumCharacterBotSeats, "Eternum.Character.BotSeats",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumCharacterBotSeats::RunTest(const FString& Parameters)
+{
+    const EternumAppearance::FPolicy Policy = EternumAppearance::DefaultPolicy();
+    const auto First = EternumAppearance::StableBotAppearance(7, Policy);
+    const auto Repeat = EternumAppearance::StableBotAppearance(7, Policy);
+    const auto Other = EternumAppearance::StableBotAppearance(8, Policy);
+    TestEqual(TEXT("Same bot seat keeps its appearance code"), EternumAppearance::Encode(First), EternumAppearance::Encode(Repeat));
+    TestEqual(TEXT("Same bot seat keeps its logo"), First.Logo, Repeat.Logo);
+    TestTrue(TEXT("Different bot seats have distinct appearance codes"), EternumAppearance::Encode(First)!=EternumAppearance::Encode(Other));
     return true;
 }
 

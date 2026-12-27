@@ -5,15 +5,15 @@ namespace EternumAppearance
 namespace
 {
 constexpr FOption Chests[] = {
-    {"CarbineVest", true}, {"Strider", true}, {"Bastion", true}, {"Helios", true}};
+    {"CarbineVest", true, true}, {"Strider", true, true}, {"Bastion", true, true}, {"Helios", true, true}};
 constexpr FOption Helmets[] = {
-    {"Sentinel", true}, {"Talon", true}, {"Cipher", true}, {"Apex", true}};
+    {"Sentinel", true, true}, {"Talon", true, true}, {"Cipher", true, true}, {"Apex", true, true}};
 constexpr FOption Accents[] = {
-    {"Cyan", true}, {"Orange", true}, {"White", true}, {"Violet", true}, {"Green", true}, {"Red", true}};
+    {"Cyan", true, false}, {"Orange", true, false}, {"White", true, false}, {"Violet", true, false}, {"Green", true, false}, {"Red", true, false}};
 constexpr FOption Emblems[] = {
-    {"None", true}, {"Chevron", true}, {"Nova", true}, {"Wings", true}, {"Custom", true}};
+    {"None", true, false}, {"Chevron", true, true}, {"Nova", true, true}, {"Wings", true, true}, {"Custom", true, false}};
 constexpr FOption Locations[] = {
-    {"ChestLeft", true}, {"ChestRight", true}, {"Wrist", true}};
+    {"ChestLeft", true, false}, {"ChestRight", true, false}, {"Wrist", true, false}};
 constexpr FSlotDefinition Catalog[SlotCount] = {
     {Chests, 4, 0}, {Helmets, 4, 0}, {Accents, 6, 0}, {Emblems, 5, 0}, {Locations, 3, 0}};
 }
@@ -32,6 +32,12 @@ const char* OptionId(int Slot, int Value)
 {
     const FSlotDefinition& SlotDefinition = Definition(Slot);
     return Value >= 0 && Value < SlotDefinition.Count ? SlotDefinition.Options[Value].Id : SlotDefinition.Options[SlotDefinition.Default].Id;
+}
+
+bool HasBaseMesh(int Slot, int Value)
+{
+    const FSlotDefinition& SlotDefinition = Definition(Slot);
+    return Value >= 0 && Value < SlotDefinition.Count && SlotDefinition.Options[Value].HasBaseMesh;
 }
 
 FPolicy DefaultPolicy()

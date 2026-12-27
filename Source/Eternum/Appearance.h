@@ -26,6 +26,7 @@ struct FOption
 {
     const char* Id;
     bool DefaultActive;
+    bool HasBaseMesh;
 };
 
 struct FSlotDefinition
@@ -50,6 +51,7 @@ struct FPolicy
 const FSlotDefinition& Definition(int Slot);
 int OptionCount(int Slot);
 const char* OptionId(int Slot, int Value);
+bool HasBaseMesh(int Slot, int Value);
 FPolicy DefaultPolicy();
 int Resolve(int Slot, int Value, const FPolicy& Policy);
 bool Normalize(FAppearance& Appearance, const FPolicy& Policy);
