@@ -151,5 +151,10 @@ public:
  bool Debug=false;
 };
 
+// Armory UI queries these helpers so picker values and labels share the
+// configured appearance catalog used by save/load and server validation.
+int32 AppearanceActiveOptionCount(int32 Slot);
+int32 AppearanceSelectActiveOption(int32 Slot,int32 Current,int32 Direction);
+FString AppearanceOptionLabel(int32 Slot,int32 Value);
 
 

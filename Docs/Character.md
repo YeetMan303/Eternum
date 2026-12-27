@@ -26,7 +26,7 @@ Location.Active=0,1,2
 Location.Default=0
 ```
 
-Each `.Active` value is a comma-separated list of catalog indices. If a saved or requested value is inactive, out of range, or its configured default is inactive, the first active option is used. Loading and server validation write a warning to `LogTemp` when they replace an invalid or retired selection.
+Each `.Active` value is a comma-separated list of catalog indices. The Armory picker cycles only those active values, its labels/counts read this same catalog, and saving normalizes any stale selection before it reaches `GameUserSettings.ini`. If a saved or requested value is inactive, out of range, or its configured default is inactive, the first active option is used. Loading and server validation write a warning to `LogTemp` when they replace an invalid or retired selection.
 
 ## Save format and migration
 

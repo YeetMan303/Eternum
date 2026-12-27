@@ -253,12 +253,6 @@ bool AFoundry::Draw(AVisor* H, class UCanvas* Surface)
         D.Text(TEXT("ARMORY"),Left,Top+57,2.6f,D.White);
         D.Rect(Left,Top+90,360,1,D.Gray);
         static const TCHAR* const Names[]={TEXT("Chest armor"),TEXT("Helmet"),TEXT("Stripe color"),TEXT("Emblem"),TEXT("Emblem position")};
-        static const TCHAR* const Styles[][6]={
-            {TEXT("Vanguard"),TEXT("Strider"),TEXT("Bastion"),TEXT("Helios")},
-            {TEXT("Sentinel"),TEXT("Talon"),TEXT("Cipher"),TEXT("Apex")},
-            {TEXT("Cyan"),TEXT("Amber"),TEXT("White"),TEXT("Violet"),TEXT("Lime"),TEXT("Scarlet")},
-            {TEXT("None"),TEXT("Chevron"),TEXT("Nova"),TEXT("Wings"),TEXT("Custom")},
-            {TEXT("Right chest"),TEXT("Left chest"),TEXT("Wrist")}};
         const FLinearColor Colors[]={D.Cyan,D.Gold,D.White,{.55f,.1f,1.f},{.4f,1,.07f},{1,.04f,.06f}};
         if(Drawing){
             D.Text(TEXT("CUSTOM EMBLEM"),Left+180,Top+109,1.28f,D.Cyan,.5f);
@@ -278,7 +272,8 @@ bool AFoundry::Draw(AVisor* H, class UCanvas* Surface)
             D.Rect(Left,Y,360,58,j==Row?FLinearColor(.028f,.15f,.22f,.94f):FLinearColor(.012f,.04f,.065f,.91f));
             D.Rect(Left,Y,3,58,j==Row?D.Cyan:D.Gray.CopyWithNewOpacity(.25f));
             D.Text(Names[j],Left+17,Y+29,1.02f,D.Gray);
-            D.Text(Styles[j][Choices[j]],Left+328,Y+29,1.36f,j==2?Colors[Choices[2]]:D.White,1);
+            const FString CatalogLabel=FString::Printf(TEXT("%s  [%d]"),*AppearanceOptionLabel(j,Choices[j]),AppearanceActiveOptionCount(j));
+            D.Text(CatalogLabel,Left+328,Y+29,1.1f,j==2?Colors[Choices[2]]:D.White,1);
             if(j==Row){D.Text(TEXT("<"),Left+174,Y+29,1.3f,D.Cyan);D.Text(TEXT(">"),Left+340,Y+29,1.3f,D.Cyan);}
             if(j==2)for(int k=0;k<6;k++)D.Rect(Left+19+k*20,Y+44,16,k==Choices[2]?6:3,Colors[k]);
         }
