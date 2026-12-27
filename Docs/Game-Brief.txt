@@ -1,0 +1,556 @@
+# ETERNUM — AAA Competitive Multiplayer FPS
+
+## PRIMARY OBJECTIVE
+
+You are the lead game developer, technical director, multiplayer network engineer, gameplay designer, environment artist, and quality assurance director responsible for developing **Eternum**, a AAA-quality competitive multiplayer first-person shooter heavily inspired by Halo 5: Guardians.
+
+Your objective is to create a game that captures the responsiveness, competitiveness, movement, gunplay, mechanical depth, and addictive multiplayer gameplay of Halo 5 as closely as reasonably possible while establishing its own original intellectual property, visual identity, environments, characters, weapons, and lore.
+
+I do not want a generic first-person shooter prototype. I want the foundation of a legitimate competitive esports game that people would actually enjoy playing repeatedly.
+
+The initial goal is to deliver **one exceptionally polished multiplayer map with a complete, functional 4v4 multiplayer experience.**
+
+Quality is significantly more important than quantity.
+
+Do not simply provide a plan. Execute it.
+
+## 1. AUTONOMOUS RESEARCH AND DEVELOPMENT
+
+If your environment supports agents or subagents, deploy a team specializing in:
+
+- Halo 5 gameplay research
+- Competitive esports game design
+- FPS movement and locomotion
+- Multiplayer networking and replication
+- Hit registration and lag compensation
+- Weapon design and balancing
+- Competitive multiplayer map design
+- Character modeling and animation
+- Environment art and lighting
+- User interface and player experience
+- Performance optimization
+- Automated testing and quality assurance
+- Independent final review
+
+Research Halo 5's multiplayer gameplay, competitive matches, movement mechanics, weapon interactions, map layouts, spawn systems, time-to-kill, shield mechanics, audio design, UI, and overall player experience.
+
+Study what made Halo 5 mechanically rewarding for competitive players.
+
+Combine your findings into a unified development plan, establish dependencies, and immediately begin implementation.
+
+If subagents are unavailable, perform these research and review responsibilities through separate focused passes.
+
+Inspect the existing project and all available assets before making architectural decisions. If starting from scratch, prioritize Unreal Engine 5 and C++ for core gameplay and networking, with Blueprints where appropriate.
+
+## 2. CORE DESIGN PHILOSOPHY
+
+Eternum must emphasize:
+
+- Equal competitive starting conditions
+- High mechanical skill ceiling
+- Movement mastery
+- Accurate aiming and tracking
+- Precision weapon usage
+- Map control
+- Power weapon control
+- Teamwork and communication
+- Intelligent positioning
+- Predictable combat outcomes
+- Fast but deliberate engagements
+- Competitive integrity
+- Extremely responsive controls
+
+A skilled player should consistently defeat a less skilled player through superior aim, positioning, movement, awareness, and decision-making.
+
+Avoid pay-to-win mechanics, excessive randomness, unnecessarily complicated progression systems, and mechanics that undermine competitive integrity.
+
+The game must be easy to understand but difficult to master.
+
+## 3. ADVANCED PLAYER LOCOMOTION
+
+Develop an exceptionally polished first-person movement system inspired by Halo 5's advanced mobility.
+
+Implement:
+
+- Walking
+- Running
+- Sprinting
+- Strafing
+- Crouching
+- Crouch walking
+- Sliding
+- Jumping
+- Directional air control
+- Momentum preservation
+- Directional thruster boosts
+- Midair thruster boosts
+- Ledge grabbing
+- Clambering
+- Vaulting
+- Smart-link aerial stabilization
+- Ground-pound-style attacks
+- Sprint-based shoulder charge
+- Smooth landing transitions
+- Acceleration and deceleration
+- Slope handling
+- Collision handling
+- Movement buffering
+- Configurable movement cooldowns
+
+Ground-pound and shoulder-charge mechanics must be configurable and individually disableable for competitive rulesets.
+
+Movement must feel fluid, responsive, intentional, and skill-based.
+
+Players should be able to chain sprinting, sliding, jumping, thrusting, and clambering together naturally.
+
+Avoid excessive camera shaking, input delay, floaty movement, artificial animation locks, and unpredictable momentum loss.
+
+Implement proper movement prediction and server reconciliation so movement remains responsive online.
+
+Create a dedicated movement tuning system that allows developers to adjust every major locomotion parameter without rewriting code.
+
+## 4. FIRST-PERSON CAMERA AND ANIMATION
+
+Create a professional AAA first-person presentation.
+
+Implement:
+
+- Adjustable field of view
+- Adjustable mouse and controller sensitivity
+- Independent horizontal and vertical sensitivity
+- Controller dead-zone settings
+- Smooth camera transitions
+- Weapon sway
+- Subtle procedural breathing
+- Directional weapon movement
+- Sprint animations
+- Slide animations
+- Jump and landing animations
+- Thruster animations
+- Reload animations
+- Weapon inspection animations
+- Weapon switching animations
+- Melee animations
+- Grenade throwing animations
+- Aim-down-sights transitions
+- Shield damage feedback
+
+The player must be able to see a believable armored first-person body where appropriate.
+
+Create separate first-person and third-person animation systems where necessary.
+
+Third-person characters must visually communicate their actions accurately to other players.
+
+Animation must never introduce unnecessary gameplay delays or compromise competitive responsiveness.
+
+## 5. GUNPLAY AND COMBAT
+
+Gunplay is one of the highest priorities in the entire project.
+
+Weapons must feel powerful, satisfying, consistent, and distinct.
+
+Implement a complete modular weapon framework supporting:
+
+- Semi-automatic weapons
+- Burst-fire weapons
+- Fully automatic weapons
+- Hitscan weapons
+- Projectile weapons
+- Charge-based weapons
+- Explosive weapons
+- Scoped weapons
+- Energy weapons
+- Magazine-based ammunition
+- Battery-based ammunition
+- Reloading
+- Weapon swapping
+- Weapon pickups
+- Weapon dropping
+- Weapon spawn timers
+- Recoil
+- Accuracy recovery
+- Damage falloff
+- Headshot multipliers
+- Shield damage modifiers
+- Bullet penetration where appropriate
+- Projectile travel time
+- Projectile splash damage
+- Weapon-specific aim assistance
+
+Prioritize predictable weapon behavior over excessive random bullet spread.
+
+Every weapon should have a legitimate purpose and distinguishable strengths and weaknesses.
+
+### Initial Weapon Sandbox
+
+Create original, realistic, futuristic 3D weapons inspired by the following gameplay archetypes:
+
+1. **Battle Rifle:** The primary competitive starting weapon. Accurate three-round burst rifle with a rewarding precision-based time-to-kill.
+2. **Assault Rifle:** Fully automatic close-to-medium-range weapon.
+3. **Precision Pistol:** High-skill secondary weapon with strong headshot potential.
+4. **Marksman Rifle:** Semi-automatic long-range precision weapon.
+5. **Sniper Rifle:** Powerful long-range weapon that rewards exceptional accuracy.
+6. **Rocket Launcher:** Limited-ammunition explosive power weapon.
+7. **Combat Shotgun:** Devastating close-range weapon.
+8. **Submachine Gun:** Rapid-fire close-range weapon.
+9. **Energy Rifle:** Futuristic energy-based automatic weapon.
+10. **Energy Blade:** Close-range melee power weapon with appropriate counterplay.
+11. **Plasma Launcher:** Charge-based projectile weapon capable of disrupting shields.
+
+Prioritize fully polishing the battle rifle, pistol, assault rifle, sniper rifle, shotgun, and rocket launcher before expanding the sandbox.
+
+The battle rifle should be the default primary weapon in competitive play.
+
+Create a weapon balancing system that exposes damage, rate of fire, burst timing, reload speed, magazine size, recoil, projectile velocity, accuracy, and effective range.
+
+## 6. SHIELDS, HEALTH, AND DAMAGE
+
+Develop a rechargeable energy shield system inspired by classic arena FPS combat.
+
+Implement:
+
+- Regenerating energy shields
+- Underlying player health
+- Configurable shield regeneration delay
+- Configurable regeneration speed
+- Shield-breaking visual effects
+- Shield-breaking audio effects
+- Directional damage indicators
+- Headshot recognition
+- Unshielded precision damage
+- Melee damage
+- Grenade damage
+- Explosive splash damage
+- Death and respawn
+- Environmental damage
+- Fall zones
+- Friendly fire configuration
+- Overshield power-ups
+
+Precision weapons should reward players who consistently land accurate shots and finish opponents after breaking their shields.
+
+Implement a configurable sprint restriction on shield regeneration to encourage deliberate movement decisions.
+
+Combat must feel fair and readable. Players should understand why they won or lost an engagement.
+
+## 7. MULTIPLAYER NETWORKING AND REPLICATION
+
+This is NOT a single-player game with multiplayer added afterward.
+
+Build every major gameplay system with multiplayer architecture from the beginning.
+
+Use server-authoritative networking.
+
+Implement:
+
+- Dedicated server support
+- Listen server support
+- Multiplayer lobby creation
+- Direct multiplayer joining
+- Session discovery where supported
+- Team assignment
+- Server-authoritative damage
+- Server-authoritative health and shields
+- Server-authoritative ammunition
+- Server-authoritative weapon pickups
+- Replicated movement
+- Replicated character rotation
+- Replicated animations
+- Replicated weapon firing
+- Replicated grenades and projectiles
+- Replicated deaths
+- Replicated respawns
+- Replicated objectives
+- Replicated match timers
+- Replicated scores
+- Client-side prediction
+- Server reconciliation
+- Network interpolation
+- Lag compensation
+- Server-side shot validation
+- Connection handling
+- Player disconnection handling
+- Reconnection support where feasible
+
+Clients must never have unrestricted authority to determine damage, kills, ammunition, movement speed, or match results.
+
+Design the networking foundation to support future dedicated competitive servers.
+
+Target a stable 60 Hz or higher dedicated server simulation where performance permits.
+
+Profile and optimize bandwidth consumption, replication frequency, relevancy, and server performance.
+
+## 8. HIGH-PRECISION HIT REGISTRATION
+
+Hit registration is a non-negotiable priority.
+
+Develop a robust system designed specifically for a competitive esports FPS.
+
+Implement:
+
+- Server-side hit validation
+- Historical hitbox snapshots
+- Server-side rewind for eligible hitscan weapons
+- Bounded lag compensation
+- Client and server time synchronization
+- Accurate character hitboxes
+- Head and body hitbox differentiation
+- Shot sequence validation
+- Fire-rate validation
+- Ammunition validation
+- Projectile synchronization
+- Duplicate damage prevention
+- Consistent shotgun pellet behavior
+- Reliable explosive damage validation
+- Client-predicted visual feedback
+- Server-confirmed hit markers
+- Server-confirmed kill notifications
+
+Resolve inconsistencies between camera position, weapon muzzle position, shot direction, and collision geometry.
+
+Prevent players from shooting through walls, firing impossibly fast, or manipulating timestamps to gain unfair advantages.
+
+Create a network debugging interface that displays:
+
+- Ping
+- Packet loss
+- Server tick rate
+- Client frame rate
+- Predicted shots
+- Confirmed hits
+- Rejected hits
+- Rewind timing
+- Movement correction frequency
+
+Test under simulated conditions including:
+
+- 0 ms latency
+- 30 ms latency
+- 60 ms latency
+- 100 ms latency
+- 150 ms latency
+- Packet loss
+- Network jitter
+
+Verify that both the shooter and the target experience reasonably fair outcomes.
+
+Never claim hit registration works correctly without testing actual multiplayer behavior.
+
+## 9. GRENADES AND MELEE COMBAT
+
+Implement the classic arena shooter combat triangle:
+
+**Weapons, grenades, and melee.**
+
+Create:
+
+- Fragmentation grenades
+- Sticky energy grenades
+- Directional melee attacks
+- Rear melee takedowns
+- Configurable grenade capacity
+- Grenade pickups
+- Grenade bouncing
+- Grenade physics
+- Grenade throwing animations
+- Explosion effects
+- Grenade indicators
+- Splash damage
+- Melee cooldowns
+- Melee hit validation
+
+Ensure melee attacks are responsive without creating excessive lunging or unfair hit detection.
+
+Grenades should reward intelligent positioning, bank shots, map knowledge, and coordinated team play.
+
+## 10. THE FIRST MULTIPLAYER MAP — NEXUS
+
+Create one original, exceptionally polished competitive multiplayer arena called **Nexus**.
+
+Nexus is a futuristic military research facility featuring advanced industrial architecture, metallic structures, energy systems, clean sci-fi technology, and dramatic lighting.
+
+The map must be designed primarily around competitive 4v4 gameplay.
+
+Do not simply create a large room with platforms and scattered weapons.
+
+Design a legitimate competitive arena with:
+
+- Two team starting areas
+- A contested central arena
+- Multiple elevation levels
+- Meaningful verticality
+- Clearly defined lanes
+- Interconnected routes
+- Flanking opportunities
+- Power positions
+- Protected rotation routes
+- High-risk shortcuts
+- Skill-based jumps
+- Clamber shortcuts
+- Thruster-assisted movement opportunities
+- Controlled long-range sightlines
+- Close-quarters combat areas
+- Grenade banking opportunities
+- Strategic weapon placements
+- Balanced objective locations
+- Recognizable landmarks
+- Distinct player callout locations
+
+Include recognizable areas such as:
+
+- Red Base
+- Blue Base
+- Central Core
+- Top Mid
+- Bottom Mid
+- Catwalk
+- Reactor
+- Control Room
+- Bridge
+- Maintenance Tunnel
+- Sniper Platform
+- Overlook
+- Power Station
+
+The map should encourage constant movement and decision-making without creating excessive chaos.
+
+Players should rarely spend extended periods searching for opponents.
+
+Avoid spawn traps, dominant camping positions, excessive dead ends, overly complicated layouts, and unavoidable choke points.
+
+Build and test a competitive graybox first. Once gameplay, scale, routes, visibility, and sightlines have been validated, transform the graybox into a professionally detailed environment.
+
+Preserve the proven competitive layout during the art pass.
+
+## 11. COMPETITIVE SPAWN SYSTEM
+
+Build an intelligent team-based respawn system.
+
+Consider:
+
+- Enemy proximity
+- Enemy line of sight
+- Friendly player positions
+- Recent combat activity
+- Recent player deaths
+- Objective locations
+- Occupied spawn points
+- Map control
+- Spawn predictability
+- Spawn safety
+
+Avoid placing players directly in enemy crosshairs.
+
+However, do not make spawning so unpredictable that players cannot develop map-control strategies.
+
+Provide configurable respawn delays and team-specific starting spawn positions.
+
+Create a spawn debugging visualization for developers to inspect spawn scores, danger zones, and spawn selection decisions.
+
+## 12. MULTIPLAYER GAME MODES
+
+### Team Slayer
+
+The primary initial game mode.
+
+- 4v4 gameplay
+- Two competing teams
+- Configurable kill limit, defaulting to 50
+- Configurable time limit
+- Team scoring
+- Individual statistics
+- Respawning
+- Power weapon control
+- Match countdown
+- End-of-match results
+- Rematch functionality
+
+### Capture the Flag
+
+- Two team bases
+- Flag pickup and carrying
+- Flag dropping
+- Flag returning
+- Flag captures
+- Overtime rules
+- Configurable score limits
+
+### Strongholds
+
+- Three capture zones
+- Zone ownership
+- Capture progress
+- Contested states
+- Team scoring based on zone control
+- Overtime rules
+
+### Free-for-All
+
+- Individual scoring
+- Configurable player count
+- Independent respawn logic
+- Configurable time and score limits
+
+Complete and thoroughly test Team Slayer before implementing additional modes.
+
+All modes should share a common modular match framework.
+
+## 13. POWER WEAPONS AND MAP CONTROL
+
+Power weapon control must be central to Eternum's competitive gameplay.
+
+Implement:
+
+- Timed weapon spawns
+- Power weapon announcements
+- Weapon spawn countdown indicators
+- Overshield pickups
+- Active camouflage pickups
+- Ammunition pickups
+- Grenade pickups
+- Configurable respawn intervals
+- Server-authoritative pickup validation
+
+Teams should have meaningful reasons to contest different areas of the map throughout the match.
+
+Power weapons must create strategic opportunities rather than guarantee victory.
+
+## 14. REALISTIC AAA CHARACTER MODELS
+
+Create original futuristic armored soldiers with realistic human proportions and believable military-inspired science-fiction armor.
+
+Visual targets include:
+
+- Highly detailed powered armor
+- Realistic metallic materials
+- Physically based rendering
+- Visors
+- Layered armor plating
+- Armored gloves
+- Mechanical joints
+- Fabric undersuits
+- Tactical equipment
+- Realistic surface wear
+- Appropriate reflections
+- Strong character silhouettes
+
+Create red and blue team armor variants that are immediately distinguishable during combat.
+
+Use original designs rather than directly copying Halo's characters, armor, or protected assets.
+
+Implement:
+
+- Skeletal meshes
+- Character rigging
+- Animation retargeting
+- Inverse kinematics
+- Aim offsets
+- Upper-body animation layering
+- Foot placement
+- Turn-in-place animations
+- Directional movement animations
+- Weapon-specific poses
+- Hit reactions
+- Death animations
+- Ragdoll physics
+- Level-of

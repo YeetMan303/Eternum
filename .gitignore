@@ -8,3 +8,6 @@ UBT*.json
 result.txt
 *.sln
 *.suo
+
+Build/Windows/FileOpenOrder/
+Releases/

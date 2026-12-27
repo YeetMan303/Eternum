@@ -47,8 +47,8 @@ public:
     UPROPERTY(Config) float DuckSpeed = 330;
     UPROPERTY(Config) float JumpSpeed = 745;
     UPROPERTY(Config) float AirSteering = .56f;
-    UPROPERTY(Config) float GroundAccel = 4750;
-    UPROPERTY(Config) float GroundBrake = 2650;
+    UPROPERTY(Config) float GroundAccel = 3400;
+    UPROPERTY(Config) float GroundBrake = 2200;
     UPROPERTY(Config) float Weight = 1.65f;
     UPROPERTY(Config) float Grip = 6;
     UPROPERTY(Config) float BoostSpeed = 1660;

@@ -214,7 +214,7 @@ float UFluxCombat::StickFriction() const
         if (!GetWorld()->LineTraceTestByChannel(Eye,Target,ECC_Visibility,Query))
             Strength=FMath::Max(Strength,1-Normalized*Normalized);
     }
-    return 1-K.Friction*Strength;
+    return 1-FMath::Min(K.Friction,.12f)*Strength;
 }
 void UFluxCombat::StartFire() { Input(Flux::Press); }
 void UFluxCombat::StopFire() { Input(Flux::Release); }

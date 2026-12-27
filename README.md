@@ -76,3 +76,5 @@ Run the editor automation test Eternum.Combat.HitGeometry to check ray geometry.
 Development prototype with procedural geometry, custom helmet and optic, and Epic Lyra sample character, animation and weapon assets. Weapon variants share three mesh families. The supported mode is Team Slayer. The editor supports local construction and host-loaded variants. Advanced objectives, collaborative editing, node graphs, publishing, full asset libraries, custom bot navigation, cinematic animation, production audio and competitive certification remain open.
 
 
+
+See [the agent handoff](Docs/HANDOFF.md) for setup, code ownership, current scope and the original briefs.

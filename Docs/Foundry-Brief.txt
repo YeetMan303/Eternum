@@ -1,0 +1,1169 @@
+# ETERNUM FOUNDRY — COMPLETE MAP AND GAMEPLAY EDITOR
+
+## 29. PRIMARY OBJECTIVE
+
+Develop a fully integrated, professional-quality, real-time 3D map creation and gameplay editing system called **Eternum Foundry**, heavily inspired by Halo 5's Forge mode while maintaining an original visual identity.
+
+Foundry must be a functional in-game creation suite, not simply an Unreal Engine editor plugin or a basic level editor.
+
+I should be able to launch Eternum, select Foundry from the main menu, create a map from scratch, build an entire environment, configure multiplayer gameplay systems, save the map, host a multiplayer lobby, and immediately play my creation with other players without accessing the underlying source code or Unreal Engine editor.
+
+The long-term objective is to allow players to create virtually any arena multiplayer experience imaginable.
+
+This is a core feature of Eternum, not an optional future expansion.
+
+## 30. REAL-TIME 3D EDITOR
+
+Create a professional in-game editing environment supporting:
+
+- Free-flying editor camera
+- First-person editing mode
+- Third-person editing mode
+- Adjustable camera movement speed
+- Precision movement mode
+- Object selection
+- Multiple object selection
+- Box selection
+- Object highlighting
+- Object duplication
+- Object deletion
+- Copy and paste
+- Object grouping
+- Nested groups
+- Object locking
+- Object visibility toggles
+- Object folders
+- Scene hierarchy
+- Object search
+- Undo and redo
+- Autosaving
+- Manual saving
+- Object property inspection
+- Recently used objects
+- Favorite objects
+- Prefab creation
+- Prefab placement
+- Prefab editing
+
+Support keyboard and mouse and controller-based editing.
+
+The editor must remain responsive even when managing complex maps with thousands of objects, within measured performance budgets.
+
+## 31. PRECISION BUILDING TOOLS
+
+Implement professional transformation tools with visible 3D gizmos.
+
+### Translation
+
+- X, Y, and Z axis movement
+- World-space movement
+- Local-space movement
+- Surface-relative movement
+- Numeric coordinate entry
+- Adjustable movement increments
+- Freeform placement
+
+### Rotation
+
+- X, Y, and Z rotation
+- Numeric rotation entry
+- Adjustable angle snapping
+- Local and world rotation
+- Surface alignment
+- Reset rotation
+
+### Scaling
+
+- Uniform scaling
+- Independent axis scaling
+- Numeric dimension entry
+- Adjustable scale snapping
+- Minimum and maximum scale restrictions where needed
+- Collision updates when scaling objects
+
+### Snapping
+
+- Grid snapping
+- Angle snapping
+- Surface snapping
+- Vertex snapping
+- Edge snapping
+- Object snapping
+- Modular connection-point snapping
+- Floor alignment
+- Wall alignment
+- Ceiling alignment
+
+Allow builders to construct perfectly aligned competitive environments without fighting the placement controls.
+
+Provide rulers, distance measurements, height measurements, grid visibility controls, alignment tools, and object distribution tools.
+
+## 32. COMPLETE OBJECT LIBRARY
+
+Create a searchable, categorized library containing original, realistic science-fiction assets.
+
+### Structural Objects
+
+- Floors
+- Walls
+- Ceilings
+- Platforms
+- Ramps
+- Stairs
+- Bridges
+- Pillars
+- Beams
+- Railings
+- Doorways
+- Windows
+- Tunnels
+- Corridors
+- Catwalks
+- Balconies
+- Modular rooms
+- Buildings
+- Roof structures
+- Curved structures
+
+### Geometric Primitives
+
+- Cubes
+- Rectangular blocks
+- Cylinders
+- Spheres
+- Cones
+- Wedges
+- Archways
+- Triangular pieces
+- Curved walls
+- Rings
+- Pipes
+
+Primitive objects must support customizable dimensions, colors, materials, and collision behavior.
+
+### Environmental Objects
+
+- Rocks
+- Trees
+- Bushes
+- Grass
+- Terrain pieces
+- Cliffs
+- Mountains
+- Water
+- Sand
+- Snow
+- Concrete
+- Industrial structures
+- Sci-fi structures
+- Skybox elements
+
+### Decorative Objects
+
+- Crates
+- Barrels
+- Computers
+- Control panels
+- Machinery
+- Energy generators
+- Pipes
+- Cables
+- Vents
+- Signs
+- Furniture
+- Holographic displays
+- Doors
+- Containers
+- Military equipment
+
+### Special Gameplay Objects
+
+- Jump pads
+- Gravity lifts
+- Teleporters
+- Elevators
+- Moving platforms
+- Interactive doors
+- Buttons
+- Switches
+- Destructible objects
+- Explosive environmental props
+- Trigger volumes
+- Kill volumes
+- Invisible barriers
+- One-way barriers
+
+Use modular, reusable, properly licensed assets with realistic PBR materials.
+
+The object library must be data-driven so additional assets can be introduced without rebuilding the editor architecture.
+
+## 33. OBJECT PROPERTY EDITOR
+
+Every placed object must have a unique persistent identifier and an appropriate set of editable properties.
+
+Depending on object type, expose:
+
+- Object name
+- Position
+- Rotation
+- Scale
+- Color
+- Material
+- Texture
+- Roughness
+- Metallic appearance
+- Emissive intensity
+- Transparency
+- Visibility
+- Collision
+- Physics
+- Mass
+- Gravity
+- Destructibility
+- Durability
+- Respawn behavior
+- Team ownership
+- Interaction behavior
+- Movement speed
+- Activation conditions
+- Audio properties
+- Gameplay tags
+- Custom variables
+
+Allow users to edit multiple objects simultaneously.
+
+Do not hardcode object settings that should reasonably be editable through Foundry.
+
+## 34. PLAYER SPAWN EDITOR
+
+Implement a complete competitive multiplayer spawn-placement system.
+
+Allow creators to place and configure:
+
+- Initial player spawns
+- Red team initial spawns
+- Blue team initial spawns
+- Neutral initial spawns
+- Individual respawn points
+- Team-specific respawn points
+- Free-for-all respawn points
+- Spectator camera positions
+- Starting camera positions
+- Objective-specific respawn locations
+- Dynamic respawn zones
+- Respawn influence volumes
+- Anti-spawn influence volumes
+- Respawn exclusion zones
+
+Each spawn point must support:
+
+- Position
+- Facing direction
+- Team assignment
+- Supported game modes
+- Spawn priority
+- Spawn weighting
+- Initial spawn eligibility
+- Respawn eligibility
+- Activation conditions
+- Minimum enemy distance
+- Friendly player influence
+- Enemy line-of-sight restrictions
+- Objective influence
+
+Display clear visual representations of spawn points and facing directions inside Foundry.
+
+Create a spawn-analysis overlay showing:
+
+- Spawn coverage
+- Enemy sightlines
+- Dangerous spawn locations
+- Spawn influence weights
+- Team spawn distributions
+- Potential spawn traps
+- Invalid or obstructed spawns
+- Spawn selection scores
+
+All placed spawns must integrate with Eternum's existing competitive spawn-selection system.
+
+Allow creators to simulate spawn behavior without manually playing hundreds of matches.
+
+## 35. CAPTURE THE FLAG EDITOR
+
+Create a fully configurable Capture the Flag authoring system.
+
+Allow users to place:
+
+- Red team flag spawn
+- Blue team flag spawn
+- Neutral flag spawn
+- Flag capture zones
+- Flag return locations
+- Flag home locations
+- Team bases
+- Flag interaction volumes
+- Flag exclusion zones
+- Objective-specific spawn zones
+
+Allow creators to configure:
+
+- Single-flag CTF
+- Two-flag CTF
+- Neutral-flag CTF
+- Attack-and-defend CTF
+- Number of captures required to win
+- Flag return timer
+- Flag reset timer
+- Flag pickup behavior
+- Flag drop behavior
+- Flag carry movement speed
+- Flag carrier weapon restrictions
+- Flag carrier ability restrictions
+- Flag carrier visibility
+- Flag carrier tracking
+- Whether the home flag must be present to score
+- Automatic or manual flag return
+- Sudden-death rules
+- Overtime rules
+- Round duration
+- Team switching
+- Respawn behavior while carrying objectives
+
+Flag positions and objective logic must be server authoritative and correctly replicated to every player.
+
+Creators must be able to reposition flag stands, change the rules, save the map variant, and immediately test a complete CTF match.
+
+Never hardcode the CTF layout into a specific map.
+
+## 36. COMPLETE GAME MODE OBJECTIVE EDITOR
+
+Every game mode must expose its associated gameplay objects through Foundry.
+
+### Team Slayer
+
+- Team spawns
+- Neutral spawns
+- Starting equipment
+- Weapon placements
+- Power-up placements
+- Score settings
+- Respawn settings
+
+### Capture the Flag
+
+- Flag stands
+- Capture zones
+- Return zones
+- Team bases
+- Flag variants
+
+### Strongholds
+
+- Capture zones
+- Capture zone dimensions
+- Initial ownership
+- Capture duration
+- Contested behavior
+- Scoring intervals
+- Minimum required zones
+- Overtime conditions
+
+### King of the Hill
+
+- Hill placement
+- Hill boundaries
+- Hill rotation order
+- Randomized hill rotation
+- Hill activation times
+- Hill scoring settings
+- Contesting behavior
+
+### Oddball
+
+- Ball spawn locations
+- Ball reset locations
+- Carrier movement restrictions
+- Carrier equipment restrictions
+- Possession scoring
+- Drop behavior
+- Reset conditions
+
+### Assault
+
+- Bomb spawns
+- Bomb planting locations
+- Bomb activation zones
+- Detonation timers
+- Defusal settings
+- Attack-and-defend rounds
+
+### Infection
+
+- Survivor spawns
+- Infected spawns
+- Initial infected selection
+- Conversion rules
+- Survivor equipment
+- Infected equipment
+- Last-survivor settings
+- Safe zones
+
+### Free-for-All
+
+- Neutral spawns
+- Individual scoring
+- Elimination rules
+- Respawn conditions
+
+### Custom Game Modes
+
+Allow creators to combine gameplay objectives, scoring systems, teams, triggers, and scripted behaviors to create entirely new modes.
+
+The framework must support additional game modes without requiring a rewrite of Foundry.
+
+## 37. WEAPON AND EQUIPMENT PLACEMENT EDITOR
+
+Allow creators to place any supported weapon, grenade, equipment item, or power-up anywhere on the map.
+
+Support:
+
+- Individual weapon pickups
+- Weapon racks
+- Weapon pads
+- Power weapon pads
+- Grenade pickups
+- Ammunition stations
+- Overshield pickups
+- Active camouflage pickups
+- Custom equipment pickups
+
+Expose configurable settings including:
+
+- Initial ammunition
+- Spare ammunition
+- Magazine size overrides
+- Pickup permissions
+- Team restrictions
+- Initial spawn delay
+- Respawn interval
+- Maximum simultaneous instances
+- Respawn after pickup
+- Respawn after destruction
+- Respawn after depletion
+- Fixed competitive spawn timers
+- Randomized spawn timers
+- Spawn announcements
+- Countdown indicators
+- Object visibility
+- Game mode restrictions
+
+Create a weapon-distribution overlay that displays all available weapons, respawn intervals, power weapon locations, and distances from team bases.
+
+Allow weapon layouts to differ between competitive and casual game variants without duplicating the entire map.
+
+## 38. GAMEPLAY VOLUMES AND TRIGGERS
+
+Implement fully customizable gameplay volumes.
+
+Include:
+
+- Instant kill zones
+- Delayed kill zones
+- Soft map boundaries
+- Hard map boundaries
+- Out-of-bounds zones
+- Damage-over-time zones
+- Healing zones
+- Low-gravity zones
+- High-gravity zones
+- Speed boost zones
+- Slow movement zones
+- No-sprint zones
+- No-thruster zones
+- No-weapon zones
+- Objective zones
+- Checkpoint zones
+- Audio zones
+- Lighting zones
+- Fog zones
+- Camera trigger zones
+- Team-restricted zones
+- Invisible collision zones
+
+Support adjustable volume shapes including cubes, spheres, and cylinders.
+
+Allow creators to visualize, resize, rotate, enable, and disable volumes.
+
+Volumes must support event callbacks when players enter, exit, remain inside, or perform specified actions.
+
+## 39. VISUAL SCRIPTING AND GAMEPLAY LOGIC EDITOR
+
+Develop a node-based visual scripting system inspired by professional game development tools.
+
+Users must be able to create custom gameplay behaviors without writing source code.
+
+### Event Nodes
+
+- On match start
+- On match end
+- On round start
+- On round end
+- On player spawn
+- On player death
+- On player kill
+- On player damaged
+- On shield broken
+- On object interacted with
+- On object destroyed
+- On player entering volume
+- On player exiting volume
+- On weapon pickup
+- On weapon fired
+- On objective captured
+- On flag picked up
+- On flag dropped
+- On flag returned
+- On timer completed
+- On score changed
+- On custom event received
+
+### Condition Nodes
+
+- Compare values
+- Check team
+- Check player health
+- Check player shields
+- Check player location
+- Check weapon
+- Check ammunition
+- Check score
+- Check objective state
+- Check round state
+- Check object state
+- Boolean conditions
+- Random probability
+- AND, OR, and NOT logic
+
+### Action Nodes
+
+- Spawn object
+- Destroy object
+- Move object
+- Rotate object
+- Scale object
+- Enable object
+- Disable object
+- Change object material
+- Open door
+- Close door
+- Activate elevator
+- Activate moving platform
+- Teleport player
+- Apply damage
+- Restore health
+- Restore shields
+- Give weapon
+- Remove weapon
+- Change player speed
+- Change gravity
+- Change team
+- Add score
+- Remove score
+- Display message
+- Play sound
+- Play visual effect
+- Start timer
+- Stop timer
+- Activate objective
+- Deactivate objective
+- Respawn player
+- End round
+- End match
+- Declare winning team
+
+### Logic and Data Nodes
+
+- Integers
+- Floating-point numbers
+- Strings
+- Booleans
+- Vectors
+- Object references
+- Player references
+- Team references
+- Arrays
+- Mathematical operations
+- Branches
+- Loops
+- Timers
+- Counters
+- Random selection
+- Custom variables
+- Functions
+- Reusable logic groups
+
+Provide a visual node canvas with draggable nodes, connection lines, searchable node creation, zooming, panning, comments, debugging, and execution visualization.
+
+All authoritative gameplay logic must execute securely on the server.
+
+Implement execution limits, loop limits, event throttling, permission checks, and validation to prevent malicious or poorly designed scripts from crashing multiplayer servers.
+
+Do not permit arbitrary operating-system or filesystem access through custom map scripting.
+
+## 40. UNIVERSAL GAMEPLAY SYSTEMS EDITOR
+
+Create a data-driven editor that allows authorized creators to customize virtually every major gameplay system.
+
+### Player Settings
+
+- Maximum health
+- Maximum shields
+- Shield regeneration delay
+- Shield regeneration speed
+- Movement speed
+- Sprint speed
+- Jump height
+- Gravity
+- Air control
+- Slide speed
+- Slide duration
+- Thruster distance
+- Thruster cooldown
+- Clamber availability
+- Melee damage
+- Melee range
+- Grenade capacity
+- Respawn delay
+- Starting weapons
+- Starting equipment
+
+### Weapon Settings
+
+- Damage
+- Headshot multiplier
+- Shield damage multiplier
+- Rate of fire
+- Burst count
+- Burst delay
+- Reload speed
+- Magazine capacity
+- Maximum ammunition
+- Recoil
+- Spread
+- Accuracy
+- Projectile velocity
+- Splash damage
+- Effective range
+- Zoom level
+- Weapon availability
+
+### Match Settings
+
+- Team count
+- Players per team
+- Maximum player count
+- Score limit
+- Time limit
+- Number of rounds
+- Overtime rules
+- Friendly fire
+- Betrayal penalties
+- Motion tracker settings
+- Spectator rules
+- Respawn rules
+- Elimination rules
+- Starting equipment
+- Weapon availability
+- Power-up availability
+- Movement abilities
+- Ability cooldowns
+- Damage modifiers
+
+### Objective Settings
+
+- Objective ownership
+- Capture times
+- Interaction requirements
+- Scoring intervals
+- Activation conditions
+- Reset timers
+- Objective rotation
+- Team restrictions
+- Victory conditions
+
+All settings must include appropriate defaults, descriptions, valid ranges, and reset-to-default functionality.
+
+Official ranked playlists must use locked, validated competitive configurations. Custom gameplay overrides must not affect official ranked balance.
+
+## 41. LIGHTING AND ENVIRONMENT EDITOR
+
+Allow creators to control the visual atmosphere of their maps.
+
+Implement:
+
+- Directional lighting
+- Point lights
+- Spotlights
+- Area lights
+- Light color
+- Light intensity
+- Light range
+- Shadow settings
+- Emissive materials
+- Ambient lighting
+- Skybox selection
+- Time of day
+- Sun direction
+- Fog
+- Atmospheric effects
+- Wind
+- Rain
+- Snow
+- Environmental particles
+- Post-processing
+- Exposure
+- Bloom
+- Color grading
+- Reflection settings
+- Environmental audio
+
+Provide competitive visibility presets that prevent unnecessarily dark or visually confusing maps.
+
+Support lighting previews and a practical runtime lighting solution compatible with user-generated geometry.
+
+Do not rely on editor-only lighting workflows that cannot function in a packaged game.
+
+## 42. TERRAIN EDITOR
+
+Where technically feasible, implement a runtime terrain editing system supporting:
+
+- Terrain sculpting
+- Raising terrain
+- Lowering terrain
+- Flattening terrain
+- Smoothing terrain
+- Terrain painting
+- Material blending
+- Rock placement
+- Vegetation placement
+- Water placement
+- Terrain height adjustment
+- Brush size
+- Brush strength
+
+Offer multiple starting canvases:
+
+- Empty space
+- Flat terrain
+- Desert
+- Forest
+- Snow
+- Island
+- Industrial facility
+- Futuristic city
+- Underground environment
+
+If runtime terrain sculpting cannot be implemented reliably in the initial milestone, provide modular terrain construction tools while preserving a path toward full terrain editing.
+
+## 43. AI NAVIGATION AND BOT EDITOR
+
+Allow map creators to build maps that support intelligent multiplayer bots.
+
+Implement:
+
+- Navigation visualization
+- Automatic navigation generation or rebuilding
+- Manual navigation links
+- Jump navigation links
+- Clamber navigation links
+- Patrol paths
+- Bot spawn points
+- Defensive positions
+- Offensive positions
+- Cover locations
+- Objective priorities
+- Power weapon priorities
+- Movement restrictions
+- Bot difficulty settings
+
+Bots must recognize custom objectives, weapons, routes, spawn locations, and supported gameplay objects.
+
+Provide tools to detect disconnected navigation areas and objectives that bots cannot reach.
+
+## 44. INSTANT PLAYTEST MODE
+
+Foundry must allow creators to switch seamlessly between editing and playing.
+
+Implement:
+
+- Enter playtest mode
+- Return to edit mode
+- Spawn as player
+- Spawn as selected team
+- Add bots
+- Remove bots
+- Change bot difficulty
+- Reset match
+- Restart round
+- Reset objectives
+- Reset weapon timers
+- Teleport to selected location
+- Test selected game mode
+- Test player movement
+- Test weapon sightlines
+- Test jump distances
+- Test grenade trajectories
+- Test spawn behavior
+- Test custom scripts
+
+Preserve all editor changes when entering and exiting playtest mode.
+
+Whenever feasible, allow authorized hosts to edit maps during multiplayer development sessions and restart the match with the updated configuration.
+
+Do not allow unrestricted map editing during official competitive matches.
+
+## 45. MULTIPLAYER COLLABORATIVE EDITING
+
+Build Foundry with multiplayer collaboration in mind.
+
+Support:
+
+- Hosting Foundry sessions
+- Inviting other players
+- Multiple simultaneous editors
+- Replicated object placement
+- Replicated object movement
+- Replicated object rotation
+- Replicated object scaling
+- Replicated object deletion
+- Replicated property changes
+- Editor player indicators
+- Host permissions
+- Read-only observers
+- Object editing locks
+- Ownership permissions
+- Conflict resolution
+- Session saving
+
+The host or server must maintain the authoritative map state.
+
+Prevent unauthorized users from deleting objects, modifying restricted settings, or disrupting collaborative sessions.
+
+Support a reliable single-user editor first, followed by fully tested multiplayer collaboration.
+
+## 46. MAP SAVING, LOADING, AND SHARING
+
+Implement a persistent, versioned map format containing:
+
+- Map metadata
+- Map name
+- Map description
+- Author
+- Creation date
+- Modification date
+- Object identifiers
+- Asset references
+- Object transformations
+- Object properties
+- Spawn points
+- Weapon placements
+- Objectives
+- Gameplay settings
+- Lighting settings
+- Environment settings
+- Script graphs
+- Custom variables
+- Game mode compatibility
+- Map version
+
+Support:
+
+- Create new map
+- Open existing map
+- Save map
+- Save map as
+- Duplicate map
+- Rename map
+- Delete map
+- Autosave
+- Backup recovery
+- Export map
+- Import map
+- Map thumbnails
+- Map descriptions
+- Version history
+- Map sharing
+- Custom game variants
+- Prefab export
+- Prefab import
+
+Maps must be saved as structured, validated data that can be loaded by both clients and dedicated servers.
+
+Map files should reference approved game assets rather than unnecessarily duplicating large asset files.
+
+Implement map hashes, version checks, compatibility checks, and secure content validation.
+
+Ensure all multiplayer clients load the same map version before beginning a match.
+
+Never require rebuilding or recompiling the game to load a custom Foundry map.
+
+## 47. MAP VALIDATION SYSTEM
+
+Before a map can be published or used in a multiplayer session, validate the map for potential problems.
+
+Check for:
+
+- Missing initial spawn points
+- Missing respawn points
+- Invalid spawn locations
+- Missing team assignments
+- Missing flag stands
+- Missing capture zones
+- Missing required objectives
+- Unreachable objectives
+- Unreachable weapon pickups
+- Obstructed player spawns
+- Spawns inside collision geometry
+- Missing navigation
+- Invalid object references
+- Broken script connections
+- Excessive object counts
+- Excessive physics objects
+- Excessive lights
+- Excessive particle effects
+- Excessive script execution
+- Potential performance issues
+- Unsupported game modes
+
+Distinguish critical errors from warnings.
+
+Critical errors should prevent incompatible matches from starting.
+
+Warnings should identify problems while still allowing creators to experiment and playtest when safe.
+
+Provide a clickable error list that focuses the editor camera on the problematic object.
+
+## 48. PROFESSIONAL EDITOR USER INTERFACE
+
+Create a clean, modern, science-fiction editor interface.
+
+### Left Panel
+
+- Asset browser
+- Object categories
+- Search
+- Favorites
+- Recently used objects
+- Prefabs
+
+### Right Panel
+
+- Selected object properties
+- Transform settings
+- Materials
+- Gameplay properties
+- Collision settings
+- Advanced configuration
+
+### Scene Hierarchy
+
+- All map objects
+- Groups
+- Folders
+- Spawn points
+- Objectives
+- Weapons
+- Lights
+- Triggers
+- Scripts
+
+### Top Toolbar
+
+- Select
+- Move
+- Rotate
+- Scale
+- Snap settings
+- Undo
+- Redo
+- Save
+- Load
+- Playtest
+- Game mode
+- Validation
+- Settings
+
+### Status Panel
+
+- Object count
+- Geometry budget
+- Memory estimate
+- Light budget
+- Physics budget
+- Network budget
+- Script budget
+- Frame rate
+- Validation warnings
+
+Include contextual tooltips and clear descriptions for unfamiliar settings.
+
+All UI buttons and menus must be functional.
+
+## 49. MAP PERFORMANCE AND BUDGET SYSTEM
+
+Implement a live map performance budgeting system.
+
+Track:
+
+- Total placed objects
+- Unique meshes
+- Estimated polygon count
+- Material usage
+- Texture memory
+- Dynamic lights
+- Shadow-casting lights
+- Physics objects
+- Replicated objects
+- Active particles
+- Script execution
+- Navigation complexity
+- CPU performance
+- GPU performance
+- Network bandwidth
+
+Use configurable performance budgets instead of arbitrary claims of unlimited object placement.
+
+Use instancing, mesh reuse, spatial partitioning, culling, level-of-detail systems, and efficient replication to support complex maps.
+
+Display meaningful warnings as the creator approaches performance limits.
+
+## 50. FIRST OFFICIAL MAP MUST USE FOUNDRY
+
+Build the original Nexus competitive multiplayer map using Foundry-compatible objects and map data.
+
+Even if initial production is accelerated through internal development tools, Nexus must be loadable, editable, saveable, and playable through Foundry.
+
+I must be able to open Nexus and:
+
+- Move walls
+- Add platforms
+- Remove structures
+- Change materials
+- Adjust lighting
+- Move player spawns
+- Add respawn points
+- Reposition flag stands
+- Change capture zones
+- Replace weapons
+- Adjust power weapon timers
+- Add objectives
+- Add gameplay triggers
+- Change match rules
+- Modify movement settings
+- Save my own variant
+- Host a multiplayer match using that variant
+
+Do not create an official map that depends on inaccessible, hardcoded gameplay placement.
+
+The official and community map systems must share the same fundamental gameplay architecture.
+
+## 51. FOUNDRY DEVELOPMENT PRIORITIES
+
+Implement Foundry in the following order:
+
+### Phase 1 — Essential Editor
+
+- Free camera
+- Object selection
+- Object placement
+- Translation
+- Rotation
+- Scaling
+- Duplication
+- Deletion
+- Object library
+- Undo and redo
+- Property editing
+- Save and load
+
+### Phase 2 — Multiplayer Map Authoring
+
+- Team spawns
+- Respawn points
+- Weapon placements
+- Power-ups
+- Kill zones
+- Flag stands
+- Capture zones
+- Game mode compatibility
+
+### Phase 3 — Playable Custom Maps
+
+- Instant playtesting
+- Multiplayer hosting
+- Server-side map loading
+- Custom map replication
+- Map validation
+- Bot navigation
+
+### Phase 4 — Universal Gameplay Editor
+
+- Weapon settings
+- Player settings
+- Match settings
+- Objective settings
+- Custom rulesets
+- Game variants
+
+### Phase 5 — Advanced Creation Tools
+
+- Visual scripting
+- Prefabs
+- Advanced lighting
+- Environmental effects
+- Terrain tools
+- Moving platforms
+- Interactive objects
+
+### Phase 6 — Multiplayer Collaboration
+
+- Shared editing
+- Permissions
+- Object locks
+- Conflict resolution
+- Map sharing
+- Publishing infrastructure
+
+Each phase must produce a functional, tested improvement.
+
+Do not sacrifice the quality of Eternum's competitive gunplay, movement, networking, or first multiplayer map to rush advanced editor features.
+
+## 52. FOUNDRY ACCEPTANCE TEST
+
+Before declaring Foundry successful, perform the following end-to-end test:
+
+1. Launch the packaged Eternum game.
+2. Open Foundry from the main menu.
+3. Create a blank map.
+4. Place floors, walls, ramps, and platforms.
+5. Create two team bases.
+6. Place four initial spawn points per team.
+7. Place multiple team respawn points.
+8. Place a battle rifle and sniper rifle.
+9. Place power weapon pads.
+10. Configure weapon respawn timers.
+11. Place red and blue flag stands.
+12. Place capture zones.
+13. Configure Capture the Flag rules.
+14. Add an out-of-bounds kill volume.
+15. Configure a moving platform using the available gameplay tools.
+16. Adjust map lighting.
+17. Save the map.
+18. Close and reopen the game.
+19. Load the saved map.
+20. Verify that all objects and settings persist.
+21. Validate map compatibility.
+22. Host a multiplayer session.
+23. Connect multiple clients.
+24. Play a complete Capture the Flag match.
+25. Verify weapon pickups, respawning, flags, captures, scoring, and victory

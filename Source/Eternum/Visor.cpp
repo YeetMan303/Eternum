@@ -15,6 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 
 void AVisor::DrawHUD()
 {
@@ -284,7 +285,40 @@ void AVisor::DrawHUD()
                 Box(W-4-i*4,42,4,H-84,Tint);
             }
         }
-        const float Hit=Pulse(Combat->LastHitTime,.175f);
+        // Use the same body and head volumes as the authoritative hitscan.
+        const FVector Eye=Pawn->GetPawnViewLocation();
+        const FVector Aim=PlayerOwner->GetControlRotation().Vector();
+        double Nearest=20000.;
+        FCollisionQueryParams AimQuery(SCENE_QUERY_STAT(ReticleAim),false,Pawn);
+        for(TActorIterator<AVanguard> It(GetWorld());It;++It)AimQuery.AddIgnoredActor(*It);
+        FHitResult Obstruction;
+        if(GetWorld()->LineTraceSingleByChannel(Obstruction,Eye,Eye+Aim*Nearest,ECC_Visibility,AimQuery))
+            Nearest=Obstruction.Distance;
+        bool EnemyAim=false,HeadAim=false;
+        auto RaySphere=[&](FVector Center,float Radius,double& Limit){
+            FVector Offset=Center-Eye;
+            const double Along=Offset|Aim;
+            const double Disc=Radius*Radius-(Offset-Aim*Along).SizeSquared();
+            if(Disc<0)return false;
+            const double Root=FMath::Sqrt(Disc);
+            if(Along+Root<0 || Along-Root>=Limit)return false;
+            Limit=FMath::Max(0.,Along-Root);return true;
+        };
+        for(TActorIterator<AVanguard> It(GetWorld());It;++It){
+            if(*It==Pawn || It->HP<=0)continue;
+            const ARoster* Other=It->GetPlayerState<ARoster>();
+            if(!Other)continue;
+            const FVector C=It->GetActorLocation();
+            const float Half=It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+            const float Radius=FMath::Min(31.f,Half*.48f);
+            bool IsEnemy=Other->Team!=Self->Team;
+            for(int J=0;J<=4;J++){
+                const double Z=FMath::Lerp(-Half+Radius,Half-Radius-28.f,J*.25f);
+                if(RaySphere(C+FVector(0,0,Z),Radius,Nearest)){EnemyAim=IsEnemy;HeadAim=false;}
+            }
+            if(RaySphere(C+FVector(0,0,Half-25),18,Nearest)){EnemyAim=IsEnemy;HeadAim=IsEnemy;}
+        }
+        const float Hit=Pulse(Combat->LastHitTime,.30f);
         const float Kill=Pulse(Combat->LastKillTime,.68f);
         const float Head=Pulse(Combat->LastHeadTime,.23f);
         const float Crack=Pulse(Combat->LastBreakTime,.38f);
@@ -294,11 +328,13 @@ void AVisor::DrawHUD()
         const float Gap=8*Focus+Kick*3;
         auto Mark=[&](float U,float V,float A,float B,FLinearColor Ink,float T=1.6f)
         {
+            if(EnemyAim)Ink=Warning;
             Line(X+U,Y+V,X+A,Y+B,Panel.CopyWithNewOpacity(.62f),T+1.5f);
             Line(X+U,Y+V,X+A,Y+B,Ink,T);
         };
         auto Bow=[&](float Radius,float Angle,float Span,FLinearColor Ink)
         {
+            if(EnemyAim)Ink=Warning;
             Arc(Radius,Angle,Span,Panel.CopyWithNewOpacity(.61f),3.2f,14);
             Arc(Radius,Angle,Span,Ink,1.7f,14);
         };
@@ -374,7 +410,8 @@ void AVisor::DrawHUD()
             }
             const float Dot=Scoped ? 1 : 1.5f;
             Box(X-Dot-1,Y-Dot-1,Dot*2+2,Dot*2+2,Panel);
-            Box(X-Dot,Y-Dot,Dot*2,Dot*2,Scoped ? Gold : White);
+            const float CenterDot=HeadAim?2.4f:Dot;
+            Box(X-CenterDot,Y-CenterDot,CenterDot*2,CenterDot*2,HeadAim?Warning:(Scoped ? Gold : White));
         };
         if (Diving)
         {
@@ -436,7 +473,7 @@ void AVisor::DrawHUD()
         if (Hit>0 || Kill>.55f || Head>0)
         {
             const float Strength=FMath::Max3(Hit,Head,FMath::Max(0.f,(Kill-.55f)/.45f));
-            const float R=6+5*(1-Strength), L=Kill>.55f ? 11 : 6;
+            const float R=10+4*(1-Strength), L=Kill>.55f ? 13 : 9;
             const auto Highlight=(Kill>.55f ? Warning : Head>0 ? Gold : White).CopyWithNewOpacity(FMath::Sqrt(Strength));
             for (int I : {-1,1}) for (int J : {-1,1})
             {
