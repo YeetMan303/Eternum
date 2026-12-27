@@ -1,4 +1,5 @@
 #include "Preferences.h"
+#include "Appearance.h"
 #include "Slayer.h"
 #include "Foundry.h"
 #include "Animation/AnimSequence.h"
@@ -15,43 +16,137 @@
 #include "UnrealClient.h"
 
 namespace Suits {
-constexpr int Options[]={4,4,6,5,3};
-constexpr int Count=4*4*6*5*3;
+constexpr int Count=EternumAppearance::EncodedCount;
+int Options(int Index){return EternumAppearance::OptionCount(Index);}
 void Decode(int Code,int* Values){
- for(int i=0;i<5;i++){Values[i]=Code%Options[i];Code/=Options[i];}
+ EternumAppearance::FAppearance Appearance;
+ if(!EternumAppearance::Decode(Code,Appearance))Appearance=EternumAppearance::FAppearance{};
+ for(int Index=0;Index<EternumAppearance::SlotCount;Index++)Values[Index]=Appearance.Values[Index];
 }
 int Encode(const int* Values){
- int Code=0;
- for(int i=4;i>=0;i--)Code=Code*Options[i]+Values[i];
- return Code;
+ EternumAppearance::FAppearance Appearance;
+ for(int Index=0;Index<EternumAppearance::SlotCount;Index++)Appearance.Values[Index]=Values[Index];
+ return EternumAppearance::Encode(Appearance);
 }
-int ReadLogo(){
- int Value=14433774;GConfig->GetInt(TEXT("Eternum.Armory"),TEXT("Logo"),Value,GGameUserSettingsIni);
- return Value&0x1ffffff;
 }
-int Read(){
- int Code=111;
- GConfig->GetInt(TEXT("Eternum.Armory"),TEXT("Style"),Code,GGameUserSettingsIni);
- return FMath::Clamp(Code,0,Count-1);
+
+namespace {
+constexpr TCHAR AppearanceSection[]=TEXT("Eternum.Appearance");
+constexpr TCHAR CatalogSection[]=TEXT("Eternum.Appearance.Catalog");
+constexpr const TCHAR* SlotNames[]={TEXT("Chest"),TEXT("Helmet"),TEXT("Accent"),TEXT("Emblem"),TEXT("Location")};
+
+EternumAppearance::FPolicy ReadCatalogPolicy(){
+ auto Policy=EternumAppearance::DefaultPolicy();
+ for(int Slot=0;Slot<EternumAppearance::SlotCount;Slot++){
+  const FString Prefix=SlotNames[Slot];
+  int Default=Policy.Default[Slot];
+  GConfig->GetInt(CatalogSection,*(Prefix+TEXT(".Default")),Default,GGameIni);
+  Policy.Default[Slot]=Default;
+  FString Active;
+  if(GConfig->GetString(CatalogSection,*(Prefix+TEXT(".Active")),Active,GGameIni)){
+   for(int Value=0;Value<EternumAppearance::MaxOptions;Value++)Policy.Active[Slot][Value]=false;
+   TArray<FString> Entries;Active.ParseIntoArray(Entries,TEXT(","),true);
+   for(const FString& Entry:Entries){
+    const int Value=FCString::Atoi(*Entry);
+    if(Value>=0&&Value<EternumAppearance::OptionCount(Slot))Policy.Active[Slot][Value]=true;
+   }
+  }
+ }
+ return Policy;
+}
+
+void WriteAppearance(const EternumAppearance::FAppearance& Appearance){
+ GConfig->SetInt(AppearanceSection,TEXT("Version"),EternumAppearance::SaveVersion,GGameUserSettingsIni);
+ for(int Slot=0;Slot<EternumAppearance::SlotCount;Slot++)
+  GConfig->SetInt(AppearanceSection,SlotNames[Slot],Appearance.Values[Slot],GGameUserSettingsIni);
+ GConfig->SetInt(AppearanceSection,TEXT("Logo"),Appearance.Logo,GGameUserSettingsIni);
+ GConfig->Flush(false,GGameUserSettingsIni);
+}
+
+EternumAppearance::FAppearance ReadAppearance(){
+ auto Policy=ReadCatalogPolicy();
+ EternumAppearance::FAppearance Appearance;
+ int Version=0;
+ GConfig->GetInt(AppearanceSection,TEXT("Version"),Version,GGameUserSettingsIni);
+ if(Version>=EternumAppearance::SaveVersion){
+  for(int Slot=0;Slot<EternumAppearance::SlotCount;Slot++)
+   GConfig->GetInt(AppearanceSection,SlotNames[Slot],Appearance.Values[Slot],GGameUserSettingsIni);
+  GConfig->GetInt(AppearanceSection,TEXT("Logo"),Appearance.Logo,GGameUserSettingsIni);
+ }else{
+  int LegacyCode=111,LegacyLogo=EternumAppearance::DefaultLogo;
+  GConfig->GetInt(TEXT("Eternum.Armory"),TEXT("Style"),LegacyCode,GGameUserSettingsIni);
+  GConfig->GetInt(TEXT("Eternum.Armory"),TEXT("Logo"),LegacyLogo,GGameUserSettingsIni);
+  if(!EternumAppearance::MigrateLegacy(LegacyCode,LegacyLogo,Appearance)){
+   Appearance=EternumAppearance::FAppearance{};
+   UE_LOG(LogTemp,Warning,TEXT("Appearance save migration fell back to catalog defaults."));
+  }else UE_LOG(LogTemp,Display,TEXT("Appearance save migrated from Eternum.Armory."));
+  EternumAppearance::Normalize(Appearance,Policy);
+  WriteAppearance(Appearance);
+  return Appearance;
+ }
+ if(EternumAppearance::Normalize(Appearance,Policy)){
+  UE_LOG(LogTemp,Warning,TEXT("Appearance save selected a retired or out-of-range cosmetic; catalog default applied."));
+  WriteAppearance(Appearance);
+ }
+ return Appearance;
+}
+
+void ApplyAppearance(AVanguard* Vanguard,const EternumAppearance::FAppearance& Appearance){
+ Vanguard->SuitCode=EternumAppearance::Encode(Appearance);
+ Vanguard->Brand=Appearance.Logo;
+ Vanguard->OnSuit();
 }
 }
 
 void AVanguard::OnSuit(){
- int Values[5];Suits::Decode(SuitCode,Values);
+ EternumAppearance::FAppearance Appearance;
+ const auto Policy=ReadCatalogPolicy();
+ if(!EternumAppearance::Decode(SuitCode,Appearance)){
+  Appearance=EternumAppearance::FAppearance{};
+  UE_LOG(LogTemp,Warning,TEXT("Appearance code was out of range; catalog default applied."));
+ }
+ Appearance.Logo=Brand;
+ if(EternumAppearance::Normalize(Appearance,Policy))
+  UE_LOG(LogTemp,Warning,TEXT("Appearance contained retired cosmetic data; catalog default applied."));
+ int Values[5];for(int Index=0;Index<5;Index++)Values[Index]=Appearance.Values[Index];
  ArmorStyle=Values[0]; HeadStyle=Values[1];AccentStyle=Values[2];
  BadgeStyle=Values[3];BadgeLocation=Values[4];
  if(Painted>=0 && GetNetMode()!=NM_DedicatedServer)ApplyArmor();
 }
 void AVanguard::ServerSuit_Implementation(int32 Code,int32 Pattern){
- if(Code<0||Code>=Suits::Count||(Code==SuitCode&&Pattern==Brand)||Pattern<0||Pattern>0x1ffffff)return;
- Brand=Pattern;SuitCode=Code;OnSuit();ForceNetUpdate();
+ auto* Roster=GetPlayerState<ARoster>();
+ if(!Roster)return;
+ auto Appearance=EternumAppearance::FAppearance{};
+ const auto Policy=ReadCatalogPolicy();
+ if(!EternumAppearance::Decode(Code,Appearance))UE_LOG(LogTemp,Warning,TEXT("Server rejected out-of-range appearance code; catalog default applied."));
+ Appearance.Logo=Pattern;
+ if(EternumAppearance::Normalize(Appearance,Policy))
+  UE_LOG(LogTemp,Warning,TEXT("Server replaced retired or invalid appearance selection with catalog default."));
+ const int32 ValidCode=EternumAppearance::Encode(Appearance);
+ if(Roster->AppearanceCode==ValidCode&&Roster->AppearanceLogo==Appearance.Logo&&Roster->AppearanceReady)return;
+ Roster->SetAppearance(ValidCode,Appearance.Logo);
+ ApplyAppearance(this,Appearance);
+ ForceNetUpdate();
 }
 void AVanguard::LoadSuit(){
- if(SentSuit)return;
+ auto* Roster=GetPlayerState<ARoster>();
+ if(!Roster||SentSuit)return;
+ if(HasAuthority()){
+  const auto Policy=ReadCatalogPolicy();
+  if(!Roster->AppearanceReady){
+   const auto Appearance=Controller&&Controller->IsA<ASimPilot>()?
+    EternumAppearance::StableBotAppearance(uint32(Roster->GetPlayerId()),Policy):EternumAppearance::FAppearance{};
+   Roster->SetAppearance(EternumAppearance::Encode(Appearance),Appearance.Logo);
+  }
+  EternumAppearance::FAppearance Appearance;
+  if(!EternumAppearance::Decode(Roster->AppearanceCode,Appearance))Appearance=EternumAppearance::FAppearance{};
+  Appearance.Logo=Roster->AppearanceLogo;
+  EternumAppearance::Normalize(Appearance,Policy);
+  ApplyAppearance(this,Appearance);SentSuit=true;return;
+ }
  if(IsPlayerControlled()&&IsLocallyControlled()){
-  SentSuit=true;ApplyPreferences(this);ServerSuit(Suits::Read(),Suits::ReadLogo());
- }else if(HasAuthority()&&Controller&&Controller->IsA<ASimPilot>()){
-  SentSuit=true;SuitCode=(GetUniqueID()*73u)%Suits::Count;OnSuit();
+  SentSuit=true;ApplyPreferences(this);const auto Appearance=ReadAppearance();
+  ServerSuit(EternumAppearance::Encode(Appearance),Appearance.Logo);
  }
 }
 void AFoundry::ShowSuit(){
@@ -68,7 +163,8 @@ bool AFoundry::SuitInput(APlayerController* PC,float D){
  const float T=GetWorld()->GetTimeSeconds();
  const bool Opening=!Model; if(!Model){
   if(OperationChoice()!=5&&!Tap(EKeys::Gamepad_FaceButton_Top)&&!Trial)return false;
-  Suits::Decode(Suits::Read(),Choices); Pattern=Suits::ReadLogo();Drawing=false;
+  const auto SavedAppearance=ReadAppearance();
+  for(int Index=0;Index<EternumAppearance::SlotCount;Index++)Choices[Index]=SavedAppearance.Values[Index]; Pattern=SavedAppearance.Logo;Drawing=false;
   Model=GetWorld()->SpawnActor<AVanguard>(FVector(0,0,3600),FRotator::ZeroRotator);
   if(!Model)return false;
   Model->GetCharacterMovement()->DisableMovement();
@@ -110,9 +206,9 @@ bool AFoundry::SuitInput(APlayerController* PC,float D){
  const bool Save=Tap(EKeys::Enter)||Tap(EKeys::Gamepad_FaceButton_Bottom)||(InPanel&&Y>=530&&Y<585&&X<180);
  if(!Opening&&(Save||Tap(EKeys::Escape)||Tap(EKeys::Gamepad_FaceButton_Right)||(InPanel&&Y>=530&&Y<585))){
   if(Save){
-   GConfig->SetInt(TEXT("Eternum.Armory"),TEXT("Logo"),Pattern,GGameUserSettingsIni);
-   GConfig->SetInt(TEXT("Eternum.Armory"),TEXT("Style"),Suits::Encode(Choices),GGameUserSettingsIni);
-   GConfig->Flush(false,GGameUserSettingsIni);Notice=TEXT("Armor saved");
+   EternumAppearance::FAppearance SavedAppearance;
+   for(int Index=0;Index<EternumAppearance::SlotCount;Index++)SavedAppearance.Values[Index]=Choices[Index];
+   SavedAppearance.Logo=Pattern;WriteAppearance(SavedAppearance);Notice=TEXT("Armor saved");
   }else Notice=TEXT("Changes discarded");
   if(PC->GetPawn())PC->SetViewTarget(PC->GetPawn());
   else PC->SetViewTarget(PC);
@@ -126,7 +222,7 @@ bool AFoundry::SuitInput(APlayerController* PC,float D){
  bool Team=Tap(EKeys::T)||(Click&&PX/K>=VX/K-259&&PY/K>=38&&PY/K<80);
  if(Team)PreviewTeam=1-PreviewTeam;
  if(Change||Team){
-  const int N=Suits::Options[Row];
+  const int N=Suits::Options(Row);
   Choices[Row]=(Choices[Row]+Change+N)%N;ShowSuit();
  }
  if(Tap(EKeys::SpaceBar)||Tap(EKeys::Gamepad_FaceButton_Left)||(Click&&X>390&&PY/K>100))CloseUp=!CloseUp;

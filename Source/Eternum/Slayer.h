@@ -17,6 +17,11 @@ public:
  UPROPERTY(Replicated) int32 Kills=0;
  UPROPERTY(Replicated) int32 Deaths=0;
  UPROPERTY(Replicated) float ReturnAt=0;
+ // Server-owned appearance persists while pawns are destroyed and recreated.
+ UPROPERTY(Replicated) int32 AppearanceCode=111;
+ UPROPERTY(Replicated) int32 AppearanceLogo=14433774;
+ UPROPERTY(Replicated) bool AppearanceReady=false;
+ void SetAppearance(int32 Code,int32 Logo);
 };
 UCLASS()
 class ARoundState : public AGameStateBase {

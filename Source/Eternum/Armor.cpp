@@ -1,4 +1,5 @@
 #include "Slayer.h"
+#include "Appearance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -22,9 +23,6 @@ void AVanguard::ApplyArmor()
         const FString Path=FString::Printf(TEXT("/Game/Forge/SM_%s.SM_%s"),Name,Name);
         return LoadObject<UStaticMesh>(nullptr,*Path);
     };
-    static const TCHAR* const Heads[]={TEXT("Sentinel"),TEXT("Talon"),TEXT("Cipher"),TEXT("Apex")};
-    static const TCHAR* const Vests[]={TEXT("CarbineVest"),TEXT("Strider"),TEXT("Bastion"),TEXT("Helios")};
-    static const TCHAR* const Marks[]={TEXT("Chevron"),TEXT("Nova"),TEXT("Wings")};
     static const FLinearColor Tints[]={
         {.02f,.82f,1.f},{1.f,.38f,.025f},{.84f,.94f,1.f},
         {.54f,.09f,1.f},{.38f,1.f,.055f},{1.f,.025f,.04f}};
@@ -54,7 +52,7 @@ void AVanguard::ApplyArmor()
         }
     };
     Body->HideBoneByName(TEXT("head"),PBO_None); Helmet->SetUsingAbsoluteScale(true); Helmet->SetWorldScale3D(FVector(1));
-    Skin(Helmet,Geometry(Heads[FMath::Clamp(HeadStyle,0,3)]));
+    Skin(Helmet,Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Helmet,HeadStyle))));
     auto NewPlate=[this](bool View){
         auto* C=NewObject<UStaticMeshComponent>(this);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -80,7 +78,7 @@ void AVanguard::ApplyArmor()
         if(!C->IsRegistered())C->RegisterComponent();
     };
     const FVector Chest=Bind(TEXT("spine_05")).GetLocation()-FVector(0,0,4);
-    Fit(ArmorParts[0],Geometry(Vests[FMath::Clamp(ArmorStyle,0,3)]),TEXT("spine_05"),Chest,Facing);
+    Fit(ArmorParts[0],Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Chest,ArmorStyle))),TEXT("spine_05"),Chest,Facing);
     auto* Shoulder=Geometry(ArmorStyle==3?TEXT("HeliosShoulder"):TEXT("CarbinePauldron"));
     auto* Knee=Geometry(ArmorStyle==3?TEXT("HeliosKnee"):TEXT("CarbineKnee"));
     for(int32 i=0;i<2;i++){
@@ -104,7 +102,7 @@ void AVanguard::ApplyArmor()
     ArmorParts[5]->SetVisibility(BadgeStyle>0);
     WristMark->SetVisibility(BadgeStyle>0 && Wrist);
     if(BadgeStyle<=0)return;
-    auto* Badge=Geometry(Marks[FMath::Clamp(BadgeStyle,1,3)-1]);
+    auto* Badge=Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Emblem,FMath::Clamp(BadgeStyle,1,3))));
     if(Wrist){
         const FVector Hand=Bind(TEXT("hand_l")).GetLocation();
         const FVector Elbow=Bind(TEXT("lowerarm_l")).GetLocation();

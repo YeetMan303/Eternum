@@ -17,6 +17,18 @@ void ARoster::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(ARoster, Kills);
     DOREPLIFETIME(ARoster, Deaths);
     DOREPLIFETIME(ARoster, ReturnAt);
+    DOREPLIFETIME(ARoster, AppearanceCode);
+    DOREPLIFETIME(ARoster, AppearanceLogo);
+    DOREPLIFETIME(ARoster, AppearanceReady);
+}
+
+void ARoster::SetAppearance(int32 Code,int32 Logo)
+{
+    if (!HasAuthority()) return;
+    AppearanceCode = Code;
+    AppearanceLogo = Logo;
+    AppearanceReady = true;
+    ForceNetUpdate();
 }
 
 void ARoundState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

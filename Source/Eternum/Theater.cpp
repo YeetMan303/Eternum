@@ -1,4 +1,5 @@
 #include "Theater.h"
+#include "Appearance.h"
 #include "Foundry.h"
 #include "Slayer.h"
 #include "FluxCombat.h"
@@ -38,7 +39,7 @@ struct FBody
     {
         return !Point().ContainsNaN() && Point().GetAbsMax()<200000 && FMath::Abs(Yaw)<=360 &&
             FMath::Abs(Pitch)<=90 && FMath::Abs(Eye)<300 && Fov>=5 && Fov<=175 &&
-            Phase>=0 && Phase<100 && Brand>=0 && Brand<33554432 && Suit<1440 && Team<=1 && Clip<39 && Clip%13!=12 &&
+            Phase>=0 && Phase<100 && Brand>=0 && Brand<33554432 && EternumAppearance::IsTheaterCompatible(Suit) && Team<=1 && Clip<39 && Clip%13!=12 &&
             Weapon<=10 && Spare<=10 && Slot<=2 && Ammo<=500 && Stock<=5000 && Fire<=1;
     }
 };
