@@ -51,7 +51,7 @@ On first load, version 2 migrates `Eternum.Armory.Style` and `Eternum.Armory.Log
 
 ## Verification status
 
-- Added Unreal automation tests: `Eternum.Character.Encoding`, `.Migration`, `.ConfigMigration`, `.RetiredFallback`, `.BotSeats`, `.TheaterCompatibility`, and `.TheaterFixture`. The fixture test serializes a legacy ETF v3 record and loads it through the real Theater reader.
+- Added Unreal automation tests: `Eternum.Character.Encoding`, `.Migration`, `.ConfigMigration`, `.RetiredFallback`, `.RosterPersistence`, `.BotSeats`, `.TheaterCompatibility`, and `.TheaterFixture`. The fixture test serializes a legacy ETF v3 record and loads it through the real Theater reader.
 - `Appearance.h` and `Appearance.cpp` use no UObject types and can be compiled with a standalone test main.
 - **Uncompiled against UE 5.9:** UE 5.9 is unavailable on this machine. `vswhere.exe` and `cl.exe` were also unavailable when this branch was prepared, so the requested standalone MSVC check could not run.
 - Runtime, replication, respawn, rematch, asset, Armory preview, and Theater playback behavior remain unverified.

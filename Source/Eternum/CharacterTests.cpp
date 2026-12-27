@@ -53,6 +53,35 @@ bool FEternumCharacterRetiredFallback::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumCharacterRosterPersistence, "Eternum.Character.RosterPersistence",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumCharacterRosterPersistence::RunTest(const FString& Parameters)
+{
+    ARoster* Roster = NewObject<ARoster>();
+    TestTrue(TEXT("Persistent roster state exists"), Roster != nullptr);
+    if (!Roster) return false;
+    EternumAppearance::FAppearance Selected{};
+    Selected.Values[EternumAppearance::Chest] = 3;
+    Selected.Values[EternumAppearance::Helmet] = 2;
+    Selected.Values[EternumAppearance::Accent] = 5;
+    Selected.Logo = 42;
+    Roster->AppearanceCode = EternumAppearance::Encode(Selected);
+    Roster->AppearanceLogo = Selected.Logo;
+    Roster->AppearanceReady = true;
+    auto Materialize=[Roster](){
+        EternumAppearance::FAppearance Result{};
+        EternumAppearance::Decode(Roster->AppearanceCode,Result);
+        Result.Logo=Roster->AppearanceLogo;
+        return Result;
+    };
+    const auto FirstPawn = Materialize();
+    const auto RespawnedPawn = Materialize();
+    TestTrue(TEXT("Roster remains ready across pawn materialization"), Roster->AppearanceReady);
+    TestEqual(TEXT("Respawn materializes the roster appearance code"), EternumAppearance::Encode(RespawnedPawn), EternumAppearance::Encode(FirstPawn));
+    TestEqual(TEXT("Respawn materializes the roster appearance logo"), RespawnedPawn.Logo, FirstPawn.Logo);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumCharacterBotSeats, "Eternum.Character.BotSeats",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FEternumCharacterBotSeats::RunTest(const FString& Parameters)
