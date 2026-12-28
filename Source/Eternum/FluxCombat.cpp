@@ -402,6 +402,8 @@ bool UFluxCombat::DropCarried()
         Point=Floor.Location+FVector(0,0,12);
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    // Lets a player who leaves take their drops with them.
+    Params.Owner=Pawn->GetPlayerState();
     AFluxDrop* Drop=GetWorld()->SpawnActor<AFluxDrop>(Point,FRotator(0,Pawn->GetActorRotation().Yaw,90),Params);
     if (!Drop) return false;
     Drop->WeaponId=WeaponId;

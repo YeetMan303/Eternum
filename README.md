@@ -26,7 +26,7 @@ The starting rifle fires a three-round burst. Two complete bursts leave 25 shiel
 
 ## Team Slayer
 
-Red and blue each have four slots. The default round lasts 12 minutes or 50 eliminations. Vacancies are filled with simulated players. Replacements join the smaller human team. The arena contains a raised bridge, an underpass, sloped access to the catwalk, and a lower reactor lane.
+Red and blue each have four slots. The default round lasts 12 minutes or 50 eliminations. Vacancies are filled with simulated players. Replacements join the smaller human team. A match runs countdown, play, then 10 seconds of results before an automatic rematch; Backspace or gamepad X on the results screen leaves to the menu, and a host who leaves ends the match for everyone. Level scores at time are a draw. Match rules have editor tests under Eternum.Match. The arena contains a raised bridge, an underpass, sloped access to the catwalk, and a lower reactor lane.
 
 | Input | Action |
 | --- | --- |

@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/HUD.h"
 #include "AIController.h"
+#include "SlayerRules.h"
 #include "Slayer.generated.h"
 
 UCLASS()
@@ -14,14 +15,42 @@ class ARoster : public APlayerState {
 public:
  void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
  UPROPERTY(Replicated) int32 Team=-1;
+ UPROPERTY(Replicated) int32 Assists=0;
+ // Server only. Set once this player has left, so nothing spawns them again.
+ bool bLeaving=false;
+ UFUNCTION(Server,Reliable) void ServerLeave();
  UPROPERTY(Replicated) int32 Kills=0;
  UPROPERTY(Replicated) int32 Deaths=0;
  UPROPERTY(Replicated) float ReturnAt=0;
 };
+// One scoreboard row, frozen when the match ends so leavers stay in the results.
+USTRUCT()
+struct FSlayerLine {
+ GENERATED_BODY()
+ UPROPERTY() FString Name;
+ UPROPERTY() int32 Team=-1;
+ UPROPERTY() int32 Kills=0;
+ UPROPERTY() int32 Deaths=0;
+ UPROPERTY() int32 Assists=0;
+ UPROPERTY() int32 PlayerId=0;
+};
+FSlayerLine MakeSlayerLine(const ARoster& Stats);
+DECLARE_MULTICAST_DELEGATE(FSlayerResultEvent);
+// The only way out of a match, for menus and HUD. Call on a local player; the server does the cleanup.
+void LeaveMatch(class APlayerController* PC);
 UCLASS()
 class ARoundState : public AGameStateBase {
  GENERATED_BODY()
 public:
+ UPROPERTY(Replicated) int32 ScoreLimit=0;
+ // SlayerRules::Undecided until the match ends, then 0 Red, 1 Blue or SlayerRules::Draw.
+ UPROPERTY(ReplicatedUsing=OnRep_Winner) int32 Winner=-1;
+ UPROPERTY(Replicated) bool bScoreVictory=false;
+ UPROPERTY(Replicated) TArray<FSlayerLine> Results;
+ // Fires on server and clients once Winner and Results are set.
+ FSlayerResultEvent OnMatchEnded;
+ UFUNCTION() void OnRep_Winner();
+ SlayerRules::EPhase Phase() const;
  void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
  void PostInitializeComponents() override;
  UPROPERTY(Replicated) bool Editing=false;
@@ -59,6 +88,9 @@ public:
  UPROPERTY(Config) int32 KillLimit=50;
  UPROPERTY(Config) float RoundSeconds=720;
  UPROPERTY(Config) float RespawnDelay=5;
+ UPROPERTY(Config) float CountdownSeconds=4;
+ UPROPERTY(Config) float ResultsSeconds=10;
+ UPROPERTY(Config) float AssistSeconds=5;
  UPROPERTY(Config) bool FriendlyFire=false;
  UPROPERTY(Config) bool BlockSprintRecharge=true;
  UPROPERTY(Config) float ShieldDelay=4;
@@ -74,10 +106,23 @@ public:
  void HandleStartingNewPlayer_Implementation(APlayerController* PC) override;
  AActor* ChoosePlayerStart_Implementation(AController* C) override;
  void Tick(float D) override;
+ void RestartPlayer(AController* C) override;
  void Assign(AController* C);
  void ResetRound();
+ // Server only. A remote client loses its own pawn and stats; the host ends the match for everyone.
+ void Leave(APlayerController* PC);
+ // Removes every bot and match pawn, then clears the match.
+ void CloseMatch();
+ // Clears everything a match leaves behind, except team assignment and pawns.
+ void ClearMatch();
+ void EndMatch();
+ // Server only. Scores a death that damage has already confirmed.
+ void HandleElimination(class AVanguard* Unit, ARoster* Victim, ARoster* Killer);
  TMap<FVector,float> Danger;
  float FillAt=0;
+ bool bPawnsCleared=false, bHostClosing=false;
+ FTimerHandle HostExit;
+ double SpawnWarnedAt=-10;
 };
 UCLASS(Config=Game)
 class AVanguard : public ACharacter {
@@ -120,6 +165,8 @@ public:
  UPROPERTY(Replicated) float HP=100;
  UPROPERTY(ReplicatedUsing=OnRep_Shield) float Shield=100;
  UFUNCTION() void OnRep_Shield(float Old);
+ // Server only. Enemies who damaged this life, and when. A respawn starts empty.
+ TMap<TWeakObjectPtr<ARoster>,float> Assisting;
  void PostInitializeComponents() override;
  UPROPERTY(Replicated) float HurtAt=-10;
  UPROPERTY(Replicated) FVector OriginHit=FVector::ZeroVector;
