@@ -22,6 +22,11 @@ public:
  UPROPERTY(Replicated) int32 Kills=0;
  UPROPERTY(Replicated) int32 Deaths=0;
  UPROPERTY(Replicated) float ReturnAt=0;
+ // Server-owned appearance persists while pawns are destroyed and recreated.
+ UPROPERTY(Replicated) int32 AppearanceCode=111;
+ UPROPERTY(Replicated) int32 AppearanceLogo=14433774;
+ UPROPERTY(Replicated) bool AppearanceReady=false;
+ void SetAppearance(int32 Code,int32 Logo);
 };
 // One scoreboard row, frozen when the match ends so leavers stay in the results.
 USTRUCT()
@@ -197,5 +202,10 @@ public:
  bool Debug=false;
 };
 
+// Armory UI queries these helpers so picker values and labels share the
+// configured appearance catalog used by save/load and server validation.
+int32 AppearanceActiveOptionCount(int32 Slot);
+int32 AppearanceSelectActiveOption(int32 Slot,int32 Current,int32 Direction);
+FString AppearanceOptionLabel(int32 Slot,int32 Value);
 
 
