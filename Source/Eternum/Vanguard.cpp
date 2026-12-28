@@ -152,20 +152,12 @@ float AVanguard::TakeDamage(float D,const FDamageEvent& E,AController* By,AActor
  const FluxRules::FDamageResult Result=FluxRules::ResolveDamage(Shield,HP,D,
   E.DamageTypeClass==UFluxHeadDamage::StaticClass(),G->MaxHealth);
  D=Result.Dealt; Shield=Result.Shield; HP=Result.Health;
+ if(Killer&&Killer->Team!=Victim->Team&&D>0)Assisting.Add(Killer,HurtAt);
  if(Result.bShieldBroke&&Combat)Combat->OnShieldBroken.Broadcast();
  if(Result.bKilled){
   // Both go out before the actor is destroyed.
   if(Combat){Combat->DropCarried();Combat->Eliminated();}
-  Victim->Deaths++;
-  Victim->ReturnAt=HurtAt+G->RespawnDelay;
-  G->Danger.Add(GetActorLocation(),HurtAt);
-  if(Killer&&Killer->Team!=Victim->Team){
-   Killer->Kills++;
-   (Killer->Team?S->Blue:S->Red)++;
-  }
-  S->FeedAt=HurtAt;
-  S->Feed=(Killer?Killer->GetPlayerName():FString(TEXT("NEXUS")))+TEXT("   /   ")+Victim->GetPlayerName();
-  UE_LOG(LogTemp,Display,TEXT("Eternum elimination %s score %d-%d"),*S->Feed,S->Red,S->Blue);
+  G->HandleElimination(this,Victim,Killer);
   if(Controller)Controller->UnPossess();
   Destroy();
  }

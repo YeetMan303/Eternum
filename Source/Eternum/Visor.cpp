@@ -683,16 +683,17 @@ void AVisor::DrawHUD()
     {
         Box(X-366,Y-210,732,420,FLinearColor(.005f,.011f,.023f,.97f));
         FString Title=TEXT("TEAM SLAYER");
-        if (Ended) Title=Round->Red==Round->Blue ? TEXT("DRAW") :
-            ((Round->Red>Round->Blue)==(Self->Team==0) ? TEXT("VICTORY") : TEXT("DEFEAT"));
+        if (Ended) Title=Round->Winner==SlayerRules::Draw ? TEXT("DRAW") :
+            (Round->Winner==Self->Team ? TEXT("VICTORY") : TEXT("DEFEAT"));
         Label(Title,X,Y-166,1.96f,White);
         for (int t=0;t<2;++t)
         {
             const float U=X-340+t*352;
             Box(U,Y-119,328,3,Teams[t]);
             Label(t ? TEXT("BLUE") : TEXT("RED"),U+11,Y-93,1.17f,Teams[t],0);
-            Label(TEXT("K"),U+250,Y-93,1,Faint);
-            Label(TEXT("D"),U+299,Y-93,1,Faint);
+            Label(TEXT("K"),U+228,Y-93,1,Faint);
+            Label(TEXT("D"),U+268,Y-93,1,Faint);
+            Label(TEXT("A"),U+308,Y-93,1,Faint);
             int Row=0;
             for (APlayerState* Entry : Round->PlayerArray)
             {
@@ -701,12 +702,15 @@ void AVisor::DrawHUD()
                 const float V=Y-52+Row++*46;
                 Box(U,V-19,328,38,Teams[t].CopyWithNewOpacity(Member==Self ? .29f : .08f));
                 Label(Member->GetPlayerName().Left(19),U+11,V,1.1f,White,0);
-                Label(FString::FromInt(Member->Kills),U+250,V,1.15f,White);
-                Label(FString::FromInt(Member->Deaths),U+299,V,1.15f,Faint);
+                Label(FString::FromInt(Member->Kills),U+228,V,1.15f,White);
+                Label(FString::FromInt(Member->Deaths),U+268,V,1.15f,Faint);
+                Label(FString::FromInt(Member->Assists),U+308,V,1.15f,Faint);
             }
         }
-        Label(Ended ? FString::Printf(TEXT("REMATCH IN  %d"),FMath::Max(0,FMath::CeilToInt(Round->ResetAt-Now))) :
+        Label(Ended ? FString::Printf(TEXT("REMATCH IN  %d      BACKSPACE / X  LEAVE"),FMath::Max(0,FMath::CeilToInt(Round->ResetAt-Now))) :
             FString(TEXT("NEXUS    /    4 v 4")),X,Y+163,1.14f,Frost);
+        if (Ended && (PlayerOwner->WasInputKeyJustPressed(EKeys::BackSpace) ||
+            PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))) LeaveMatch(PlayerOwner);
     }
 }
 

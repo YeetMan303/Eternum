@@ -14,6 +14,7 @@ void ARoster::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(ARoster, Team);
+    DOREPLIFETIME(ARoster, Assists);
     DOREPLIFETIME(ARoster, Kills);
     DOREPLIFETIME(ARoster, Deaths);
     DOREPLIFETIME(ARoster, ReturnAt);
@@ -33,6 +34,33 @@ void ARoundState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
     DOREPLIFETIME(ARoundState, Feed);
     DOREPLIFETIME(ARoundState, FeedAt);
     DOREPLIFETIME(ARoundState, ReadyAt);
+    DOREPLIFETIME(ARoundState, ScoreLimit);
+    DOREPLIFETIME(ARoundState, Winner);
+    DOREPLIFETIME(ARoundState, bScoreVictory);
+    DOREPLIFETIME(ARoundState, Results);
+}
+
+void ARoundState::OnRep_Winner()
+{
+    if (Winner != SlayerRules::Undecided) OnMatchEnded.Broadcast();
+}
+
+SlayerRules::EPhase ARoundState::Phase() const
+{
+    return SlayerRules::PhaseAt(Editing || Menu,GetServerWorldTimeSeconds(),StartAt,EndAt,ResetAt);
+}
+
+void LeaveMatch(APlayerController* PC)
+{
+    if (!PC || !PC->IsLocalController()) return;
+    UWorld* World = PC->GetWorld();
+    if (World->GetNetMode() == NM_Standalone)
+    {
+        if (auto* Round = World->GetGameState<ARoundState>()) { Round->Editing = false; Round->Menu = true; }
+        return;
+    }
+    // A listen host leaving ends the session; its clients fall back to their own menu.
+    PC->ClientTravel(TEXT("/Engine/Maps/Entry"),TRAVEL_Absolute);
 }
 
 void ARoundState::PostInitializeComponents()
@@ -52,10 +80,8 @@ void ARoundState::PostInitializeComponents()
 
 bool ARoundState::Live() const
 {
-    if (const auto* Rules = GetWorld()->GetAuthGameMode<ASlayerMode>())
-        if (FMath::Max(Red,Blue) >= Rules->KillLimit) return false;
-    const double Clock = GetServerWorldTimeSeconds();
-    return !Editing && !Menu && ResetAt == 0 && Clock >= StartAt && Clock < EndAt;
+    if (SlayerRules::ScoreReached(Red,Blue,ScoreLimit)) return false;
+    return Phase() == SlayerRules::EPhase::Active && GetServerWorldTimeSeconds() < EndAt;
 }
 
 ASlayerMode::ASlayerMode()
@@ -77,7 +103,7 @@ void ASlayerMode::StartPlay()
 void ASlayerMode::PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage)
 {
     Super::PreLogin(Options,Address,UniqueId,ErrorMessage);
-    if (ErrorMessage.IsEmpty() && GetNumPlayers() >= 8)
+    if (ErrorMessage.IsEmpty() && GetNumPlayers() >= SlayerRules::Seats)
         ErrorMessage = TEXT("All eight seats in Nexus are occupied.");
 }
 
@@ -85,7 +111,7 @@ void ASlayerMode::PreLogin(const FString& Options,const FString& Address,const F
 APlayerController* ASlayerMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole, const FString& Portal,
     const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
-    if (GetNumPlayers() >= 8)
+    if (GetNumPlayers() >= SlayerRules::Seats)
     {
         ErrorMessage = TEXT("All eight seats in Nexus are occupied.");
         return nullptr;
@@ -97,8 +123,8 @@ bool ASlayerMode::PlayerCanRestart_Implementation(APlayerController* PC)
 {
     const auto* Stats = PC ? PC->GetPlayerState<ARoster>() : nullptr;
     const auto* Round = GetGameState<ARoundState>();
-    return Stats && Stats->ReturnAt <= GetWorld()->GetTimeSeconds() &&
-        (!Round || Round->ResetAt == 0) && Super::PlayerCanRestart_Implementation(PC);
+    return Stats && SlayerRules::CanRespawn(GetWorld()->GetTimeSeconds(),Stats->ReturnAt,Round && Round->ResetAt > 0) &&
+        Super::PlayerCanRestart_Implementation(PC);
 }
 
 static void RetirePilot(ASimPilot* Pilot)
@@ -111,7 +137,7 @@ void ASlayerMode::Assign(AController* C)
 {
     auto* Stats = C->GetPlayerState<ARoster>();
     if (!Stats || Stats->Team >= 0) return;
-    int Humans[2] = {}, Total[2] = {};
+    int32 Humans[2] = {}, Total[2] = {};
     ASimPilot* Replace[2] = {};
     for (APlayerState* Other : GameState->PlayerArray)
     {
@@ -122,12 +148,9 @@ void ASlayerMode::Assign(AController* C)
         if (auto* Pilot = Cast<ASimPilot>(Peer->GetOwner())) Replace[Side] = Pilot;
         else ++Humans[Side];
     }
-    int Side = Total[0] <= Total[1] ? 0 : 1;
-    if (C->IsPlayerController())
-    {
-        if (Humans[0] != Humans[1]) Side = Humans[0] < Humans[1] ? 0 : 1;
-        if (Total[Side] >= 4 && Replace[Side]) RetirePilot(Replace[Side]);
-    }
+    const bool bHuman = C->IsPlayerController();
+    const int32 Side = SlayerRules::PickTeam(Humans,Total,bHuman);
+    if (SlayerRules::MustReplaceBot(bHuman,Total[Side]) && Replace[Side]) RetirePilot(Replace[Side]);
     Stats->Team = Side;
     Stats->ForceNetUpdate();
 }
@@ -188,17 +211,64 @@ AActor* ASlayerMode::ChoosePlayerStart_Implementation(AController* C)
     return Super::ChoosePlayerStart_Implementation(C);
 }
 
-void ASlayerMode::ResetRound()
+void ASlayerMode::HandleElimination(AVanguard* Unit, ARoster* Victim, ARoster* Killer)
 {
     auto* Round = GetGameState<ARoundState>();
-    const float Now = GetWorld()->GetTimeSeconds();
-    Round->Red = Round->Blue = 0;
-    Round->Feed.Reset();
-    Round->FeedAt = -9;
+    if (!Unit || !Victim || !Round) return;
+    const float Now = Round->GetServerWorldTimeSeconds();
+    if (SlayerRules::Eliminate(*Victim,Killer,Round->Red,Round->Blue,Now,RespawnDelay))
+    {
+        for (const auto& Hit : Unit->Assisting)
+        {
+            ARoster* Helper = Hit.Key.Get();
+            if (!Helper || Helper == Killer || Helper->Team == Victim->Team ||
+                !SlayerRules::AssistEarned(Now,Hit.Value,AssistSeconds)) continue;
+            ++Helper->Assists;
+            Helper->ForceNetUpdate();
+        }
+        Killer->ForceNetUpdate();
+    }
+    Unit->Assisting.Reset();
+    Victim->ForceNetUpdate();
+    Danger.Add(Unit->GetActorLocation(),Now);
+    Round->FeedAt = Now;
+    Round->Feed = (Killer ? Killer->GetPlayerName() : FString(TEXT("NEXUS"))) + TEXT("   /   ") + Victim->GetPlayerName();
+    UE_LOG(LogTemp,Display,TEXT("Eternum elimination %s score %d-%d"),*Round->Feed,Round->Red,Round->Blue);
+}
+
+void ASlayerMode::EndMatch()
+{
+    auto* Round = GetGameState<ARoundState>();
+    Round->ResetAt = GetWorld()->GetTimeSeconds() + FMath::Max(ResultsSeconds,1.f);
+    Round->bScoreVictory = SlayerRules::ScoreReached(Round->Red,Round->Blue,Round->ScoreLimit);
+    Round->Results.Reset();
+    for (APlayerState* Entry : Round->PlayerArray)
+    {
+        const auto* Stats = Cast<ARoster>(Entry);
+        if (!Stats || Stats->Team < 0) continue;
+        FSlayerLine Line;
+        Line.Name = Stats->GetPlayerName();
+        Line.Team = Stats->Team;
+        Line.Kills = Stats->Kills;
+        Line.Deaths = Stats->Deaths;
+        Line.Assists = Stats->Assists;
+        Round->Results.Add(Line);
+    }
+    Round->Results.Sort([](const FSlayerLine& A,const FSlayerLine& B)
+    {
+        if (A.Team != B.Team) return A.Team < B.Team;
+        return A.Kills != B.Kills ? A.Kills > B.Kills : A.Deaths < B.Deaths;
+    });
+    Round->Winner = SlayerRules::WinnerOf(Round->Red,Round->Blue);
+    Round->OnRep_Winner();
+    Round->ForceNetUpdate();
+}
+
+void ASlayerMode::ClearMatch()
+{
+    auto* Round = GetGameState<ARoundState>();
+    SlayerRules::ResetScores(*Round);
     Round->ReadyAt.Init(0.f,256);
-    Round->StartAt = Now + 4.f;
-    Round->EndAt = Round->StartAt + FMath::Max(RoundSeconds,1.f);
-    Round->ResetAt = 0;
     Danger.Reset();
     for (TActorIterator<AFluxOrb> Orb(GetWorld()); Orb; ++Orb) Orb->Destroy();
     for (TActorIterator<AFluxDrop> Drop(GetWorld()); Drop; ++Drop) Drop->Destroy();
@@ -206,10 +276,24 @@ void ASlayerMode::ResetRound()
     {
         auto* Stats = Cast<ARoster>(Entry);
         if (!Stats) continue;
-        Stats->Kills = Stats->Deaths = 0;
-        Stats->ReturnAt = 0;
+        SlayerRules::ResetStats(*Stats);
         Stats->ForceNetUpdate();
-        if (auto* C = Cast<AController>(Stats->GetOwner()))
+    }
+    Round->ForceNetUpdate();
+}
+
+void ASlayerMode::ResetRound()
+{
+    auto* Round = GetGameState<ARoundState>();
+    const float Now = GetWorld()->GetTimeSeconds();
+    ClearMatch();
+    Round->ScoreLimit = KillLimit;
+    Round->StartAt = Now + FMath::Max(CountdownSeconds,0.f);
+    Round->EndAt = Round->StartAt + FMath::Max(RoundSeconds,1.f);
+    Round->ResetAt = 0;
+    for (APlayerState* Entry : Round->PlayerArray)
+    {
+        if (auto* C = Cast<AController>(Entry->GetOwner()))
         {
             if (APawn* Pawn = C->GetPawn()) Pawn->Destroy();
             if (auto* Pilot = Cast<ASimPilot>(C)) Pilot->RouteStep = -1;
@@ -229,6 +313,8 @@ void ASlayerMode::Tick(float D)
     if (Round->Menu || Round->Editing || GetNumPlayers() == 0)
     {
         for (TActorIterator<ASimPilot> It(GetWorld()); It; ++It) RetirePilot(*It);
+        // Leaving a match: nothing from it may carry into the menu, editor or next session.
+        if (Round->EndAt > 0) ClearMatch();
         Round->StartAt = Round->EndAt = Round->ResetAt = 0;
         return;
     }
@@ -238,10 +324,9 @@ void ASlayerMode::Tick(float D)
         if (Now >= Round->ResetAt) ResetRound();
         return;
     }
-    if (Now >= Round->EndAt || FMath::Max(Round->Red,Round->Blue) >= KillLimit)
+    if (SlayerRules::MatchOver(Round->Red,Round->Blue,Round->ScoreLimit,Now,Round->EndAt))
     {
-        Round->ResetAt = Now + 10;
-        Round->ForceNetUpdate();
+        EndMatch();
         return;
     }
     if (Now >= FillAt)
@@ -251,8 +336,8 @@ void ASlayerMode::Tick(float D)
             if (Now-It.Value() > 8) It.RemoveCurrent();
         if (!FParse::Param(FCommandLine::Get(),TEXT("NoBots")))
         {
-            const int Seats = 8 - Round->PlayerArray.Num();
-            for (int I=0; I<Seats; ++I)
+            const int32 Open = SlayerRules::BotsNeeded(Round->PlayerArray.Num());
+            for (int32 I=0; I<Open; ++I)
             {
                 auto* Pilot = GetWorld()->SpawnActor<ASimPilot>();
                 if (!Pilot) break;
