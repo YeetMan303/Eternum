@@ -16,12 +16,12 @@ public:
  void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
  UPROPERTY(Replicated) int32 Team=-1;
  UPROPERTY(Replicated) int32 Assists=0;
- UPROPERTY(Replicated) int32 Kills=0;
- UPROPERTY(Replicated) int32 Deaths=0;
- UPROPERTY(Replicated) float ReturnAt=0;
  // Server only. Set once this player has left, so nothing spawns them again.
  bool bLeaving=false;
  UFUNCTION(Server,Reliable) void ServerLeave();
+ UPROPERTY(Replicated) int32 Kills=0;
+ UPROPERTY(Replicated) int32 Deaths=0;
+ UPROPERTY(Replicated) float ReturnAt=0;
 };
 // One scoreboard row, frozen when the match ends so leavers stay in the results.
 USTRUCT()
