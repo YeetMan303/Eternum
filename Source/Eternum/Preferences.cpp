@@ -69,23 +69,51 @@ namespace PilotSettings
             Out=FCString::Atoi(**Text);
             return true;
         }
-        // Returns false when the stored entry is missing or rejected and Out keeps its default.
-        bool ReadKey(const TMap<FString,FString>& Store,const FString& Name,bool bPad,FKey& Out)
+        // A missing or rejected entry leaves Out on its default.
+        void ReadKey(const TMap<FString,FString>& Store,const FString& Name,bool bPad,FKey& Out)
         {
             const FString* Text=Store.Find(Name);
-            if(!Text)return false;
-            if(*Text==TEXT("None")){Out=EKeys::Invalid;return true;}
+            if(!Text)return;
+            if(*Text==TEXT("None")){Out=EKeys::Invalid;return;}
             const FKey Key{FName(**Text)};
-            if(!IsBindable(Key,bPad))return false;
-            Out=Key;
-            return true;
+            if(IsBindable(Key,bPad))Out=Key;
         }
-        // A default must not duplicate a key the player saved on another action.
-        void DropClashingDefaults(FKey (&List)[ActionCount],const bool (&Stored)[ActionCount])
+        // Actions the game cannot be played without. Menu (Escape and Start) is fixed, not a binding.
+        bool IsCritical(EAction Value)
         {
-            for(int32 i=0;i<ActionCount;i++)
-                for(int32 j=0;j<ActionCount && !Stored[i];j++)
-                    if(Stored[j] && List[i].IsValid() && List[j]==List[i])List[i]=EKeys::Invalid;
+            return Value<=EAction::MoveRight || Value==EAction::Jump || Value==EAction::Fire || Value==EAction::Reload;
+        }
+        // Who keeps a shared key: these first, then everything else in EAction order.
+        TArray<int32> Priority()
+        {
+            TArray<int32> Order;
+            for(EAction Value:{EAction::Fire,EAction::Jump,EAction::MoveForward,EAction::MoveBack,
+                EAction::MoveLeft,EAction::MoveRight,EAction::Reload})Order.Add(int32(Value));
+            for(int32 i=0;i<ActionCount;i++)Order.AddUnique(i);
+            return Order;
+        }
+        // Leaves every key on at most one action. Returns false if a critical action cannot be given a key.
+        bool Resolve(FKey (&List)[ActionCount],bool bPad)
+        {
+            const TArray<int32> Order=Priority();
+            for(int32 n=0;n<Order.Num();n++)
+            {
+                const int32 i=Order[n];
+                const bool bCritical=IsCritical(EAction(i)) && (!bPad || HasPadBinding(EAction(i)));
+                bool bTaken=false;
+                for(int32 m=0;m<n && List[i].IsValid();m++)bTaken|=List[Order[m]]==List[i];
+                if(!bTaken && !(bCritical && !List[i].IsValid()))continue;
+
+                const FKey Default=bPad?Action(i).Pad:Action(i).Key;
+                bool bFree=Default.IsValid();
+                for(int32 j=0;j<ActionCount;j++)if(j!=i && List[j]==Default)bFree=false;
+                if(!bFree && bCritical)return false;
+                List[i]=bFree?Default:EKeys::Invalid;
+                UE_LOG(LogTemp,Display,TEXT("Eternum bindings: %s %s was shared or missing, now %s"),
+                    bPad?TEXT("controller"):TEXT("keyboard"),Action(i).Name,
+                    bFree?*Default.GetFName().ToString():TEXT("unbound"));
+            }
+            return true;
         }
         TArray<FString> StoreKeys()
         {
@@ -133,6 +161,9 @@ namespace PilotSettings
         if(!IsBindable(Key,bPad) || (bPad && !HasPadBinding(Value)))return false;
         FKey* List=bPad?Pads:Keys;
         const FKey Previous=List[int32(Value)];
+        // With nothing to hand back, taking a critical action's key would leave it unbound.
+        for(int32 i=0;i<ActionCount;i++)
+            if(i!=int32(Value) && List[i]==Key && !Previous.IsValid() && IsCritical(EAction(i)))return false;
         for(int32 i=0;i<ActionCount;i++)if(i!=int32(Value) && List[i]==Key)List[i]=Previous;
         List[int32(Value)]=Key;
         return true;
@@ -151,15 +182,16 @@ namespace PilotSettings
             if(Version<2 && (i==PadX || i==PadY))ReadInt(Store,TEXT("PadSpeed"),Value);
             Values[i]=FMath::Clamp(Value,Table[i].Lower,Table[i].Upper);
         }
-        bool StoredKeys[ActionCount]={};
-        bool StoredPads[ActionCount]={};
         for(int32 i=0;i<ActionCount;i++)
         {
-            StoredKeys[i]=ReadKey(Store,FString::Printf(TEXT("Key.%s"),Action(i).Name),false,Keys[i]);
-            if(HasPadBinding(EAction(i)))StoredPads[i]=ReadKey(Store,FString::Printf(TEXT("Pad.%s"),Action(i).Name),true,Pads[i]);
+            ReadKey(Store,FString::Printf(TEXT("Key.%s"),Action(i).Name),false,Keys[i]);
+            if(HasPadBinding(EAction(i)))ReadKey(Store,FString::Printf(TEXT("Pad.%s"),Action(i).Name),true,Pads[i]);
         }
-        DropClashingDefaults(Keys,StoredKeys);
-        DropClashingDefaults(Pads,StoredPads);
+        if(!Resolve(Keys,false) || !Resolve(Pads,true))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("Eternum bindings: saved set would leave a critical action unbound, resetting all bindings to defaults"));
+            for(int32 i=0;i<ActionCount;i++){Keys[i]=Action(i).Key;Pads[i]=Action(i).Pad;}
+        }
     }
 
     void FData::Save(TMap<FString,FString>& Store) const

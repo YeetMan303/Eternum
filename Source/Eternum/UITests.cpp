@@ -100,14 +100,14 @@ bool FEternumSettingsFallback::RunTest(const FString& Parameters)
     using namespace PilotSettings;
     TMap<FString,FString> Bad={
         {TEXT("Version"),TEXT("2")},{TEXT("FOV"),TEXT("999")},{TEXT("MouseX"),TEXT("fast")},
-        {TEXT("PadSpeed"),TEXT("450")},{TEXT("Key.Jump"),TEXT("NotAKey")},{TEXT("Pad.Jump"),TEXT("None")}};
+        {TEXT("PadSpeed"),TEXT("450")},{TEXT("Key.Jump"),TEXT("NotAKey")},{TEXT("Pad.Boost"),TEXT("None")}};
     FData Data;
     Data.Load(Bad);
     TestEqual(TEXT("Out of range is clamped"),Data.Values[FieldOfView],120);
     TestEqual(TEXT("Text is ignored"),Data.Values[MouseX],14);
     TestEqual(TEXT("Legacy key ignored in version 2"),Data.Values[PadX],200);
     TestTrue(TEXT("Unknown key keeps the default"),Data.Binding(EAction::Jump,false)==EKeys::SpaceBar);
-    TestFalse(TEXT("Unbound stays unbound"),Data.Binding(EAction::Jump,true).IsValid());
+    TestFalse(TEXT("Unbound stays unbound"),Data.Binding(EAction::Boost,true).IsValid());
     return true;
 }
 
@@ -123,10 +123,88 @@ bool FEternumSettingsReserved::RunTest(const FString& Parameters)
         Data.Load({{TEXT("Version"),TEXT("2")},{TEXT("Key.Jump"),Alias.GetFName().ToString()}});
         TestTrue(TEXT("Load rejects a fixed alias"),Data.Binding(EAction::Jump,false)==EKeys::SpaceBar);
     }
-    FData Data;
-    Data.Load({{TEXT("Version"),TEXT("2")},{TEXT("Key.Jump"),TEXT("NumPadOne")},{TEXT("Key.Reload"),TEXT("SpaceBar")}});
-    TestTrue(TEXT("Saved key wins over a fallback default"),Data.Binding(EAction::Reload,false)==EKeys::SpaceBar &&
-        !Data.Binding(EAction::Jump,false).IsValid());
+    return true;
+}
+
+namespace EternumBindingTests
+{
+    bool Unique(const PilotSettings::FData& Data)
+    {
+        for(int32 i=0;i<PilotSettings::ActionCount;i++)
+            for(int32 j=i+1;j<PilotSettings::ActionCount;j++)
+                if((Data.Keys[i].IsValid() && Data.Keys[i]==Data.Keys[j]) ||
+                    (Data.Pads[i].IsValid() && Data.Pads[i]==Data.Pads[j]))return false;
+        return true;
+    }
+    PilotSettings::FData Load(TMap<FString,FString> Store)
+    {
+        Store.Add(TEXT("Version"),TEXT("2"));
+        PilotSettings::FData Data;
+        Data.Load(Store);
+        return Data;
+    }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumSettingsDuplicates, "Eternum.Settings.Duplicates",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumSettingsDuplicates::RunTest(const FString& Parameters)
+{
+    using namespace PilotSettings;
+    using namespace EternumBindingTests;
+
+    FData Data=Load({{TEXT("Key.Reload"),TEXT("G")},{TEXT("Key.Grenade"),TEXT("G")}});
+    TestTrue(TEXT("Priority action keeps the key"),Unique(Data) && Data.Binding(EAction::Reload,false)==EKeys::G);
+    TestFalse(TEXT("Loser with a taken default is unbound when not critical"),Data.Binding(EAction::Grenade,false).IsValid());
+
+    Data=Load({{TEXT("Key.Inspect"),TEXT("Q")},{TEXT("Pad.Use"),TEXT("Gamepad_RightShoulder")}});
+    TestTrue(TEXT("Loser returns to its free default"),Unique(Data) && Data.Binding(EAction::Boost,false)==EKeys::Q &&
+        Data.Binding(EAction::Inspect,false)==EKeys::I && Data.Binding(EAction::Use,true)==EKeys::Gamepad_DPad_Up);
+
+    Data=Load({{TEXT("Key.Jump"),TEXT("H")},{TEXT("Key.Fire"),TEXT("H")}});
+    TestTrue(TEXT("Critical loser takes its free default"),Unique(Data) && Data.Binding(EAction::Fire,false)==EKeys::H &&
+        Data.Binding(EAction::Jump,false)==EKeys::SpaceBar);
+
+    AddExpectedError(TEXT("resetting all bindings"),EAutomationExpectedErrorFlags::Contains,2);
+    Data=Load({{TEXT("Key.Jump"),TEXT("SpaceBar")},{TEXT("Key.Fire"),TEXT("SpaceBar")},{TEXT("Key.Boost"),TEXT("H")}});
+    TestTrue(TEXT("Critical loser without a free default resets everything"),Data==FData());
+    Data=Load({{TEXT("Pad.Fire"),TEXT("Gamepad_FaceButton_Bottom")}});
+    TestTrue(TEXT("Same on the controller"),Data==FData());
+
+    Data=Load({{TEXT("Key.Fire"),TEXT("None")},{TEXT("Pad.Jump"),TEXT("None")}});
+    TestTrue(TEXT("Critical actions cannot stay unbound"),Data.Binding(EAction::Fire,false)==EKeys::LeftMouseButton &&
+        Data.Binding(EAction::Jump,true)==EKeys::Gamepad_FaceButton_Bottom);
+
+    TestFalse(TEXT("Capture cannot strip a critical action"),
+        Data.Bind(EAction::Inspect,true,EKeys::Gamepad_RightTrigger));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumSettingsCollisions, "Eternum.Settings.RejectedCollisions",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumSettingsCollisions::RunTest(const FString& Parameters)
+{
+    using namespace PilotSettings;
+    using namespace EternumBindingTests;
+
+    // Reserved or invalid entry, while a lower priority action holds the default.
+    FData Data=Load({{TEXT("Key.Jump"),TEXT("NumPadOne")},{TEXT("Key.Reload"),TEXT("SpaceBar")}});
+    TestTrue(TEXT("Jump keeps Space"),Unique(Data) && Data.Binding(EAction::Jump,false)==EKeys::SpaceBar &&
+        Data.Binding(EAction::Reload,false)==EKeys::R);
+    Data=Load({{TEXT("Key.Fire"),TEXT("NotAKey")},{TEXT("Key.Inspect"),TEXT("LeftMouseButton")}});
+    TestTrue(TEXT("Fire keeps the mouse button"),Unique(Data) &&
+        Data.Binding(EAction::Fire,false)==EKeys::LeftMouseButton && Data.Binding(EAction::Inspect,false)==EKeys::I);
+    Data=Load({{TEXT("Key.MoveForward"),TEXT("MouseScrollUp")},{TEXT("Key.Use"),TEXT("W")}});
+    TestTrue(TEXT("Movement keeps W"),Unique(Data) && Data.Binding(EAction::MoveForward,false)==EKeys::W &&
+        Data.Binding(EAction::Use,false)==EKeys::E);
+
+    // Reserved or invalid entry, while a higher priority action holds the default.
+    AddExpectedError(TEXT("resetting all bindings"),EAutomationExpectedErrorFlags::Contains,3);
+    Data=Load({{TEXT("Key.Jump"),TEXT("NumPadOne")},{TEXT("Key.Fire"),TEXT("SpaceBar")}});
+    TestTrue(TEXT("Jump collision resets"),Data==FData());
+    Data=Load({{TEXT("Key.Fire"),TEXT("NumPadTwo")},{TEXT("Key.Jump"),TEXT("LeftMouseButton")},{TEXT("Key.Inspect"),TEXT("SpaceBar")}});
+    TestTrue(TEXT("Fire keeps its default and Jump resets the set"),Data==FData());
+    Data=Load({{TEXT("Key.MoveLeft"),TEXT("NotAKey")},{TEXT("Key.Jump"),TEXT("A")}});
+    TestTrue(TEXT("Movement collision resets"),Data==FData());
     return true;
 }
 
