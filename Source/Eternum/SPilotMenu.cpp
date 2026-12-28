@@ -138,7 +138,7 @@ void SPilotMenu::BuildRows(FName Screen)
         Choice(Data.Label,
             [Menu,Index]()
             {
-                const int32 V=Menu->Draft.Values[Index];
+                const int32 V=Menu->Edit.Draft.Values[Index];
                 if(Index==InvertY)return FString(V?TEXT("On"):TEXT("Off"));
                 if(Index==MouseX || Index==MouseY)return FString::Printf(TEXT("%.2f"),V*.01f);
                 if(Index>=MasterVolume || Index==AimAccel || Index==MoveDeadZone || Index==LookDeadZone)
@@ -148,7 +148,7 @@ void SPilotMenu::BuildRows(FName Screen)
             [Menu,Index](int32 Direction)
             {
                 const FOptionInfo& O=Info(Index);
-                Menu->Draft.Values[Index]=FMath::Clamp(Menu->Draft.Values[Index]+Direction*O.Step,O.Lower,O.Upper);
+                Menu->Edit.Draft.Values[Index]=FMath::Clamp(Menu->Edit.Draft.Values[Index]+Direction*O.Step,O.Lower,O.Upper);
                 if(Index==MasterVolume)Menu->PreviewVolume();
             });
         if(Index!=InvertY)Rows.Last().Option=Index;
@@ -157,32 +157,40 @@ void SPilotMenu::BuildRows(FName Screen)
     if(Screen==TEXT("Settings"))
     {
         Choice(TEXT("Resolution"),
-            [Menu](){return FString::Printf(TEXT("%d x %d"),Menu->Graphics.Resolution.X,Menu->Graphics.Resolution.Y);},
+            [Menu](){return FString::Printf(TEXT("%d x %d"),Menu->Edit.Graphics.Resolution.X,Menu->Edit.Graphics.Resolution.Y);},
             [Menu](int32 Direction)
             {
                 const TArray<FIntPoint> All=Menu->Resolutions();
-                const int32 At=FMath::Max(0,All.IndexOfByKey(Menu->Graphics.Resolution));
-                if(All.Num())Menu->Graphics.Resolution=All[FMath::Clamp(At+Direction,0,All.Num()-1)];
+                const int32 At=FMath::Max(0,All.IndexOfByKey(Menu->Edit.Graphics.Resolution));
+                if(All.Num())Menu->Edit.Graphics.Resolution=All[FMath::Clamp(At+Direction,0,All.Num()-1)];
             });
         Rows.Last().Section=TEXT("GRAPHICS");
         Choice(TEXT("Display mode"),
-            [Menu](){return FString(Menu->Graphics.WindowMode==0?TEXT("Fullscreen"):Menu->Graphics.WindowMode==1?TEXT("Borderless"):TEXT("Windowed"));},
-            [Menu](int32 Direction){Menu->Graphics.WindowMode=(Menu->Graphics.WindowMode+Direction+3)%3;});
+            [Menu](){return FString(Menu->Edit.Graphics.WindowMode==0?TEXT("Fullscreen"):Menu->Edit.Graphics.WindowMode==1?TEXT("Borderless"):TEXT("Windowed"));},
+            [Menu](int32 Direction){Menu->Edit.Graphics.WindowMode=(Menu->Edit.Graphics.WindowMode+Direction+3)%3;});
         Choice(TEXT("VSync"),
-            [Menu](){return FString(Menu->Graphics.bVSync?TEXT("On"):TEXT("Off"));},
-            [Menu](int32){Menu->Graphics.bVSync=!Menu->Graphics.bVSync;});
+            [Menu](){return FString(Menu->Edit.Graphics.bVSync?TEXT("On"):TEXT("Off"));},
+            [Menu](int32){Menu->Edit.Graphics.bVSync=!Menu->Edit.Graphics.bVSync;});
         Choice(TEXT("Frame rate cap"),
-            [Menu](){return Menu->Graphics.FrameCap?FString::FromInt(Menu->Graphics.FrameCap):FString(TEXT("Unlimited"));},
+            [Menu](){return Menu->Edit.Graphics.FrameCap?FString::FromInt(Menu->Edit.Graphics.FrameCap):FString(TEXT("Unlimited"));},
             [Menu](int32 Direction)
             {
                 static const int32 Caps[]={30,60,90,120,144,165,240,0};
                 constexpr int32 Num=UE_ARRAY_COUNT(Caps);
                 int32 At=Num-1;
-                for(int32 i=0;i<Num;i++)if(Caps[i]==Menu->Graphics.FrameCap)At=i;
-                Menu->Graphics.FrameCap=Caps[(At+Direction+Num)%Num];
+                for(int32 i=0;i<Num;i++)if(Caps[i]==Menu->Edit.Graphics.FrameCap)At=i;
+                Menu->Edit.Graphics.FrameCap=Caps[(At+Direction+Num)%Num];
             });
         Option(MasterVolume);Rows.Last().Section=TEXT("AUDIO");
-        Option(MusicVolume);Option(EffectsVolume);Option(DialogueVolume);Option(InterfaceVolume);
+        // Saved, but the game has no music, dialogue or interface audio to apply them to yet.
+        auto ComingSoon=[this](int32 Index)
+        {
+            FPilotMenuRow Row;
+            Row.Label=Info(Index).Label;
+            Row.bComingSoon=true;
+            Rows.Add(MoveTemp(Row));
+        };
+        ComingSoon(MusicVolume);Option(EffectsVolume);ComingSoon(DialogueVolume);ComingSoon(InterfaceVolume);
         Option(FieldOfView);Rows.Last().Section=TEXT("VIEW AND AIM");
         Option(MouseX);Option(MouseY);Option(PadX);Option(PadY);
         Option(MoveDeadZone);Option(LookDeadZone);Option(AimAccel);Option(InvertY);
@@ -209,7 +217,7 @@ void SPilotMenu::BuildRows(FName Screen)
                 Row.Value=[Menu,Action,bPad,i]()
                 {
                     if(Menu->Capture==i && Menu->bCapturePad==bPad)return FString(TEXT("Press a button..."));
-                    const FKey& Key=Menu->Draft.Binding(Action,bPad);
+                    const FKey& Key=Menu->Edit.Draft.Binding(Action,bPad);
                     return Key.IsValid()?Key.GetDisplayName(false).ToString():FString(TEXT("Unbound"));
                 };
                 Row.Confirm=[Menu,i,bPad](){Menu->Capture=i;Menu->bCapturePad=bPad;};
@@ -235,6 +243,22 @@ TSharedRef<SWidget> SPilotMenu::Panel()
     {
         const FPilotMenuRow& Row=Rows[i];
         if(!Row.Section.IsEmpty())List->AddSlot().Padding(0,14,0,4)[Text(Row.Section,11,Ice)];
+        if(Row.bComingSoon)
+        {
+            TSharedRef<SWidget> Disabled=SNew(SBorder)
+                .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                .BorderBackgroundColor(Dim)
+                .Padding(FMargin(14,7))
+                [
+                    SNew(SHorizontalBox)
+                    +SHorizontalBox::Slot().FillWidth(1)[Text(Row.Label,13,Pale)]
+                    +SHorizontalBox::Slot().AutoWidth()[Text(TEXT("Coming soon"),13,Pale)]
+                ];
+            Disabled->SetEnabled(false);
+            RowWidgets.Add(Disabled);
+            List->AddSlot().Padding(0,2)[Disabled];
+            continue;
+        }
         TSharedRef<SHorizontalBox> Line=SNew(SHorizontalBox);
         Line->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(Row.Label,13,White)];
         if(Row.Option>=0)
@@ -247,10 +271,10 @@ TSharedRef<SWidget> SPilotMenu::Panel()
                 [
                     SNew(SSlider)
                     .IsFocusable(false)
-                    .Value_Lambda([Menu,Index,&O](){return float(Menu->Draft.Values[Index]-O.Lower)/(O.Upper-O.Lower);})
+                    .Value_Lambda([Menu,Index,&O](){return float(Menu->Edit.Draft.Values[Index]-O.Lower)/(O.Upper-O.Lower);})
                     .OnValueChanged_Lambda([Menu,Index,&O](float Value)
                     {
-                        Menu->Draft.Values[Index]=O.Lower+O.Step*FMath::RoundToInt(Value*(O.Upper-O.Lower)/O.Step);
+                        Menu->Edit.Draft.Values[Index]=O.Lower+O.Step*FMath::RoundToInt(Value*(O.Upper-O.Lower)/O.Step);
                         if(Index==PilotSettings::MasterVolume)Menu->PreviewVolume();
                     })
                 ]
@@ -331,7 +355,13 @@ void SPilotMenu::Move(int32 Step)
 {
     UPilotMenu* Menu=Owner.Get();
     if(!Menu || Rows.IsEmpty())return;
-    Menu->Stack.SetFocus((Menu->Stack.Focus()+Step+Rows.Num())%Rows.Num());
+    int32 Next=Menu->Stack.Focus();
+    for(int32 i=0;i<Rows.Num();i++)
+    {
+        Next=(Next+Step+Rows.Num())%Rows.Num();
+        if(!Rows[Next].bComingSoon)break;
+    }
+    Menu->Stack.SetFocus(Next);
     Scroll();
 }
 
@@ -363,7 +393,7 @@ FReply SPilotMenu::OnPreviewMouseButtonDown(const FGeometry& Geometry,const FPoi
 {
     UPilotMenu* Menu=Owner.Get();
     if(!Menu || Menu->Capture<0 || Menu->bCapturePad)return FReply::Unhandled();
-    if(Menu->Draft.Bind(PilotSettings::EAction(Menu->Capture),false,Event.GetEffectingButton()))Menu->Capture=-1;
+    if(Menu->Edit.Draft.Bind(PilotSettings::EAction(Menu->Capture),false,Event.GetEffectingButton()))Menu->Capture=-1;
     return FReply::Handled();
 }
 
@@ -378,7 +408,7 @@ FReply SPilotMenu::OnKeyDown(const FGeometry& Geometry,const FKeyEvent& Event)
     {
         // B also leaves a keyboard capture, so a controller player is never stuck in it.
         if(Key==EKeys::Escape || Key==EKeys::Gamepad_Special_Right || (!Menu->bCapturePad && Key==EKeys::Gamepad_FaceButton_Right))Menu->Capture=-1;
-        else if(!Event.IsRepeat() && Menu->Draft.Bind(PilotSettings::EAction(Menu->Capture),Menu->bCapturePad,Key))Menu->Capture=-1;
+        else if(!Event.IsRepeat() && Menu->Edit.Draft.Bind(PilotSettings::EAction(Menu->Capture),Menu->bCapturePad,Key))Menu->Capture=-1;
         return FReply::Handled();
     }
     const bool Up=Key==EKeys::Up||Key==EKeys::W||Key==EKeys::Gamepad_DPad_Up||Key==EKeys::Gamepad_LeftStick_Up;

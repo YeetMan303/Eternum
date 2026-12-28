@@ -15,6 +15,8 @@ struct FPilotMenuRow
     TFunction<void()> Confirm;
     // Set for numeric options, which also get a draggable slider.
     int32 Option=-1;
+    // Shown greyed out and skipped by navigation.
+    bool bComingSoon=false;
 };
 
 // Draws the top of the menu stack, or the current modal, and handles all of its input.

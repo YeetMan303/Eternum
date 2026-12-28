@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Engine/EngineBaseTypes.h"
 #include "MenuStack.h"
 #include "Preferences.h"
 #include "PilotMenu.generated.h"
@@ -8,20 +9,20 @@
 class APlayerController;
 class IInputProcessor;
 class SPilotMenu;
+class SWidget;
 
 enum class EPilotDevice : uint8 {KeyboardMouse,Gamepad};
 enum class EMenuVerb : uint8 {Navigate,Confirm,Back,Adjust};
 
-struct FGraphicsDraft
+// What the caller had set up, read back from the viewport because the engine has no input mode getter.
+struct FPilotInputState
 {
-    FIntPoint Resolution=FIntPoint(1280,720);
-    int32 WindowMode=1;
-    bool bVSync=false;
-    int32 FrameCap=0;
-    bool operator==(const FGraphicsDraft& Other) const
-    {
-        return Resolution==Other.Resolution && WindowMode==Other.WindowMode && bVSync==Other.bVSync && FrameCap==Other.FrameCap;
-    }
+    bool bCursor=false;
+    bool bIgnoreInput=false;
+    bool bHideCursorDuringCapture=false;
+    EMouseCaptureMode Capture=EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown;
+    EMouseLockMode Lock=EMouseLockMode::LockOnCapture;
+    TWeakPtr<SWidget> Focus;
 };
 
 // Owns the single menu widget, the navigation stack, modals, input mode and input device.
@@ -59,8 +60,7 @@ public:
 
     FMenuStack Stack;
     FMenuModals Modals;
-    PilotSettings::FData Draft;
-    FGraphicsDraft Graphics;
+    PilotSettings::FEdit Edit;
     // Index of the action waiting for a new key, or -1.
     int32 Capture=-1;
     bool bCapturePad=false;
@@ -70,15 +70,14 @@ private:
     void RemoveWidget(bool bRestoreInput);
     void MapLoaded(UWorld* World);
     void Failed(const FString& Message);
-    static FGraphicsDraft ReadGraphics();
+    static PilotSettings::FGraphics ReadGraphics();
 
     TWeakObjectPtr<APlayerController> Controller;
     TSharedPtr<SPilotMenu> Widget;
     TSharedPtr<IInputProcessor> Watcher;
-    FGraphicsDraft AppliedGraphics;
     EPilotDevice Device=EPilotDevice::KeyboardMouse;
     FString Toast;
     double ToastUntil=0;
-    bool bHadCursor=false;
+    FPilotInputState Previous;
     FDelegateHandle MapHandle,TravelHandle,NetworkHandle;
 };

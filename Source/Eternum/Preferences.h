@@ -49,6 +49,44 @@ namespace PilotSettings
         bool operator==(const FData& Other) const;
     };
 
+    struct FGraphics
+    {
+        FIntPoint Resolution=FIntPoint(1280,720);
+        int32 WindowMode=1;
+        bool bVSync=false;
+        int32 FrameCap=0;
+        bool operator==(const FGraphics& Other) const
+        {
+            return Resolution==Other.Resolution && WindowMode==Other.WindowMode && bVSync==Other.bVSync && FrameCap==Other.FrameCap;
+        }
+    };
+
+    // The draft behind the Settings screen. It has no engine side effects, so it can be tested.
+    struct FEdit
+    {
+        FData Draft,Saved;
+        FGraphics Graphics,SavedGraphics;
+        void Begin(const FData& Data,const FGraphics& Display)
+        {
+            Draft=Saved=Data;
+            Graphics=SavedGraphics=Display;
+        }
+        bool IsDirty() const {return !(Draft==Saved) || !(Graphics==SavedGraphics);}
+        // The caller persists Saved, and applies Graphics to the display when this returns true.
+        bool Apply()
+        {
+            const bool bDisplayChanged=!(Graphics==SavedGraphics);
+            Saved=Draft;
+            SavedGraphics=Graphics;
+            return bDisplayChanged;
+        }
+        void Cancel()
+        {
+            Draft=Saved;
+            Graphics=SavedGraphics;
+        }
+    };
+
     // The applied settings, read from disk on first use.
     FData& Active();
     void Reload();

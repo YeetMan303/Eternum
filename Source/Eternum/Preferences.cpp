@@ -69,13 +69,23 @@ namespace PilotSettings
             Out=FCString::Atoi(**Text);
             return true;
         }
-        void ReadKey(const TMap<FString,FString>& Store,const FString& Name,bool bPad,FKey& Out)
+        // Returns false when the stored entry is missing or rejected and Out keeps its default.
+        bool ReadKey(const TMap<FString,FString>& Store,const FString& Name,bool bPad,FKey& Out)
         {
             const FString* Text=Store.Find(Name);
-            if(!Text)return;
-            if(*Text==TEXT("None")){Out=EKeys::Invalid;return;}
+            if(!Text)return false;
+            if(*Text==TEXT("None")){Out=EKeys::Invalid;return true;}
             const FKey Key{FName(**Text)};
-            if(IsBindable(Key,bPad))Out=Key;
+            if(!IsBindable(Key,bPad))return false;
+            Out=Key;
+            return true;
+        }
+        // A default must not duplicate a key the player saved on another action.
+        void DropClashingDefaults(FKey (&List)[ActionCount],const bool (&Stored)[ActionCount])
+        {
+            for(int32 i=0;i<ActionCount;i++)
+                for(int32 j=0;j<ActionCount && !Stored[i];j++)
+                    if(Stored[j] && List[i].IsValid() && List[j]==List[i])List[i]=EKeys::Invalid;
         }
         TArray<FString> StoreKeys()
         {
@@ -101,6 +111,8 @@ namespace PilotSettings
         if(Key.IsAxis1D() || Key.IsAxis2D() || Key.IsAxis3D())return false;
         // Menu keys stay reserved, and the sticks stay dedicated to move and look.
         if(Key==EKeys::Escape || Key==EKeys::Gamepad_Special_Right)return false;
+        // AVanguard::Controls treats these as fixed slot and swap aliases.
+        if(Key==EKeys::NumPadOne || Key==EKeys::NumPadTwo || Key==EKeys::MouseScrollUp || Key==EKeys::MouseScrollDown)return false;
         const FString Name=Key.GetFName().ToString();
         return !Name.StartsWith(TEXT("Gamepad_LeftStick_")) && !Name.StartsWith(TEXT("Gamepad_RightStick_"));
     }
@@ -139,11 +151,15 @@ namespace PilotSettings
             if(Version<2 && (i==PadX || i==PadY))ReadInt(Store,TEXT("PadSpeed"),Value);
             Values[i]=FMath::Clamp(Value,Table[i].Lower,Table[i].Upper);
         }
+        bool StoredKeys[ActionCount]={};
+        bool StoredPads[ActionCount]={};
         for(int32 i=0;i<ActionCount;i++)
         {
-            ReadKey(Store,FString::Printf(TEXT("Key.%s"),Action(i).Name),false,Keys[i]);
-            if(HasPadBinding(EAction(i)))ReadKey(Store,FString::Printf(TEXT("Pad.%s"),Action(i).Name),true,Pads[i]);
+            StoredKeys[i]=ReadKey(Store,FString::Printf(TEXT("Key.%s"),Action(i).Name),false,Keys[i]);
+            if(HasPadBinding(EAction(i)))StoredPads[i]=ReadKey(Store,FString::Printf(TEXT("Pad.%s"),Action(i).Name),true,Pads[i]);
         }
+        DropClashingDefaults(Keys,StoredKeys);
+        DropClashingDefaults(Pads,StoredPads);
     }
 
     void FData::Save(TMap<FString,FString>& Store) const

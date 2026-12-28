@@ -106,8 +106,7 @@ void UPilotMenu::Open(APlayerController* PC,FName Screen)
         [](const FMenuStack::FEntry& Entry){return Entry.Screen==TEXT("Settings");}))
     {
         PilotSettings::Reload();
-        Draft=PilotSettings::Active();
-        AppliedGraphics=Graphics=ReadGraphics();
+        Edit.Begin(PilotSettings::Active(),ReadGraphics());
     }
     Capture=-1;
     Stack.Open(Screen);
@@ -158,9 +157,9 @@ FString UPilotMenu::Notification() const
     return FPlatformTime::Seconds()<ToastUntil?Toast:FString();
 }
 
-FGraphicsDraft UPilotMenu::ReadGraphics()
+PilotSettings::FGraphics UPilotMenu::ReadGraphics()
 {
-    FGraphicsDraft Result;
+    PilotSettings::FGraphics Result;
     if(UGameUserSettings* User=GEngine?GEngine->GetGameUserSettings():nullptr)
     {
         Result.Resolution=User->GetScreenResolution();
@@ -175,14 +174,14 @@ TArray<FIntPoint> UPilotMenu::Resolutions() const
 {
     TArray<FIntPoint> Result;
     UKismetSystemLibrary::GetSupportedFullscreenResolutions(Result);
-    Result.AddUnique(AppliedGraphics.Resolution);
+    Result.AddUnique(Edit.SavedGraphics.Resolution);
     Result.Sort([](const FIntPoint& A,const FIntPoint& B){return A.X!=B.X?A.X<B.X:A.Y<B.Y;});
     return Result;
 }
 
 bool UPilotMenu::SettingsDirty() const
 {
-    return !(Draft==PilotSettings::Active()) || !(Graphics==AppliedGraphics);
+    return Edit.IsDirty();
 }
 
 void UPilotMenu::PreviewVolume() const
@@ -190,24 +189,24 @@ void UPilotMenu::PreviewVolume() const
     if(UWorld* World=GetWorld())
     {
         auto Audio=World->GetAudioDevice();
-        if(Audio.IsValid())Audio->SetTransientPrimaryVolume(Draft.Values[PilotSettings::MasterVolume]*.01f);
+        if(Audio.IsValid())Audio->SetTransientPrimaryVolume(Edit.Draft.Values[PilotSettings::MasterVolume]*.01f);
     }
 }
 
 void UPilotMenu::ApplySettings()
 {
-    PilotSettings::Commit(Draft);
+    const bool bDisplayChanged=Edit.Apply();
+    PilotSettings::Commit(Edit.Saved);
     // Touch the display only when a graphics value changed, to avoid a mode switch flicker.
     UGameUserSettings* User=GEngine?GEngine->GetGameUserSettings():nullptr;
-    if(User && !(Graphics==AppliedGraphics))
+    if(User && bDisplayChanged)
     {
-        User->SetScreenResolution(Graphics.Resolution);
-        User->SetFullscreenMode(EWindowMode::ConvertIntToWindowMode(Graphics.WindowMode));
-        User->SetVSyncEnabled(Graphics.bVSync);
-        User->SetFrameRateLimit(Graphics.FrameCap);
+        User->SetScreenResolution(Edit.Graphics.Resolution);
+        User->SetFullscreenMode(EWindowMode::ConvertIntToWindowMode(Edit.Graphics.WindowMode));
+        User->SetVSyncEnabled(Edit.Graphics.bVSync);
+        User->SetFrameRateLimit(Edit.Graphics.FrameCap);
         User->ApplySettings(false);
         User->SaveSettings();
-        AppliedGraphics=Graphics;
     }
     PreviewVolume();
     if(Controller.IsValid())ApplyPreferences(Cast<AVanguard>(Controller->GetPawn()));
@@ -216,8 +215,7 @@ void UPilotMenu::ApplySettings()
 
 void UPilotMenu::CancelSettings()
 {
-    Draft=PilotSettings::Active();
-    Graphics=AppliedGraphics;
+    Edit.Cancel();
     PreviewVolume();
     Capture=-1;
     while(!Stack.IsEmpty() && Stack.Top()!=TEXT("Settings"))Stack.Back();
@@ -227,12 +225,12 @@ void UPilotMenu::CancelSettings()
 
 void UPilotMenu::RestoreDefaults()
 {
-    Draft=PilotSettings::FData();
+    Edit.Draft=PilotSettings::FData();
     if(UGameUserSettings* User=GEngine?GEngine->GetGameUserSettings():nullptr)
-        Graphics.Resolution=User->GetDesktopResolution();
-    Graphics.WindowMode=int32(EWindowMode::WindowedFullscreen);
-    Graphics.bVSync=false;
-    Graphics.FrameCap=0;
+        Edit.Graphics.Resolution=User->GetDesktopResolution();
+    Edit.Graphics.WindowMode=int32(EWindowMode::WindowedFullscreen);
+    Edit.Graphics.bVSync=false;
+    Edit.Graphics.FrameCap=0;
     PreviewVolume();
     Notify(TEXT("Defaults restored. Apply to keep them."));
 }
@@ -270,7 +268,13 @@ void UPilotMenu::Sync()
         // Stop anything held so it cannot carry on behind the menu.
         if(AVanguard* Unit=Cast<AVanguard>(PC->GetPawn()))if(Unit->Combat)Unit->Combat->StopFire();
         PC->FlushPressedKeys();
-        bHadCursor=PC->bShowMouseCursor;
+        Previous=FPilotInputState();
+        Previous.bCursor=PC->bShowMouseCursor;
+        Previous.bIgnoreInput=Viewport->IgnoreInput();
+        Previous.bHideCursorDuringCapture=Viewport->HideCursorDuringCapture();
+        Previous.Capture=Viewport->GetMouseCaptureMode();
+        Previous.Lock=Viewport->GetMouseLockMode();
+        Previous.Focus=FSlateApplication::Get().GetKeyboardFocusedWidget();
         FInputModeUIOnly Mode;
         Mode.SetWidgetToFocus(Widget);
         Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
@@ -289,22 +293,40 @@ void UPilotMenu::RemoveWidget(bool bRestoreInput)
     APlayerController* PC=Controller.Get();
     if(!bRestoreInput || !PC)return;
     PC->FlushPressedKeys();
-    PC->bShowMouseCursor=bHadCursor;
-    if(bHadCursor)
+    PC->bShowMouseCursor=Previous.bCursor;
+    UGameViewportClient* Viewport=GetGameInstance()->GetGameViewportClient();
+    if(!Viewport || !FSlateApplication::IsInitialized())return;
+    const TSharedPtr<SWidget> Focus=Previous.Focus.Pin();
+    // Pick the matching mode for its mouse capture and focus behaviour...
+    if(Previous.bIgnoreInput)
     {
-        FInputModeGameAndUI Mode;
-        Mode.SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        FInputModeUIOnly Mode;
+        Mode.SetWidgetToFocus(Focus);
+        Mode.SetLockMouseToViewportBehavior(Previous.Lock);
+        PC->SetInputMode(Mode);
+    }
+    else if(Previous.Capture==EMouseCaptureMode::CapturePermanently ||
+        Previous.Capture==EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown)
+    {
+        FInputModeGameOnly Mode;
+        Mode.SetConsumeCaptureMouseDown(Previous.Capture==EMouseCaptureMode::CapturePermanently);
         PC->SetInputMode(Mode);
     }
     else
     {
-        FInputModeGameOnly Mode;
-        Mode.SetConsumeCaptureMouseDown(false);
+        FInputModeGameAndUI Mode;
+        Mode.SetWidgetToFocus(Focus);
+        Mode.SetHideCursorDuringCapture(Previous.bHideCursorDuringCapture).SetLockMouseToViewportBehavior(Previous.Lock);
         PC->SetInputMode(Mode);
     }
-    if(FSlateApplication::IsInitialized())FSlateApplication::Get().SetAllUserFocusToGameViewport();
+    // ...then put back the exact values the caller had.
+    Viewport->SetIgnoreInput(Previous.bIgnoreInput);
+    Viewport->SetHideCursorDuringCapture(Previous.bHideCursorDuringCapture);
+    Viewport->SetMouseCaptureMode(Previous.Capture);
+    Viewport->SetMouseLockMode(Previous.Lock);
+    if(Focus.IsValid())FSlateApplication::Get().SetAllUserFocus(Focus,EFocusCause::SetDirectly);
+    else FSlateApplication::Get().SetAllUserFocusToGameViewport();
 }
-
 void UPilotMenu::MapLoaded(UWorld* World)
 {
     if(!World || World->GetGameInstance()!=GetGameInstance())return;
@@ -315,7 +337,7 @@ void UPilotMenu::MapLoaded(UWorld* World)
     RemoveWidget(false);
     Controller.Reset();
     PilotSettings::Reload();
-    Draft=PilotSettings::Active();
+    Edit.Begin(PilotSettings::Active(),ReadGraphics());
     PreviewVolume();
     Sync();
 }

@@ -110,4 +110,47 @@ bool FEternumSettingsFallback::RunTest(const FString& Parameters)
     TestFalse(TEXT("Unbound stays unbound"),Data.Binding(EAction::Jump,true).IsValid());
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumSettingsReserved, "Eternum.Settings.ReservedAliases",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumSettingsReserved::RunTest(const FString& Parameters)
+{
+    using namespace PilotSettings;
+    for(const FKey& Alias:{EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::MouseScrollUp,EKeys::MouseScrollDown})
+    {
+        FData Data;
+        TestFalse(TEXT("Capture rejects a fixed alias"),Data.Bind(EAction::Jump,false,Alias));
+        Data.Load({{TEXT("Version"),TEXT("2")},{TEXT("Key.Jump"),Alias.GetFName().ToString()}});
+        TestTrue(TEXT("Load rejects a fixed alias"),Data.Binding(EAction::Jump,false)==EKeys::SpaceBar);
+    }
+    FData Data;
+    Data.Load({{TEXT("Version"),TEXT("2")},{TEXT("Key.Jump"),TEXT("NumPadOne")},{TEXT("Key.Reload"),TEXT("SpaceBar")}});
+    TestTrue(TEXT("Saved key wins over a fallback default"),Data.Binding(EAction::Reload,false)==EKeys::SpaceBar &&
+        !Data.Binding(EAction::Jump,false).IsValid());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumSettingsApplyCancel, "Eternum.Settings.ApplyCancel",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumSettingsApplyCancel::RunTest(const FString& Parameters)
+{
+    using namespace PilotSettings;
+    FEdit Edit;
+    Edit.Begin(FData(),FGraphics());
+    Edit.Draft.Values[FieldOfView]=110;
+    Edit.Graphics.bVSync=true;
+    TestTrue(TEXT("Changes mark the draft dirty"),Edit.IsDirty());
+    Edit.Cancel();
+    TestTrue(TEXT("Cancel reverts values and display"),!Edit.IsDirty() &&
+        Edit.Draft.Values[FieldOfView]==100 && !Edit.Graphics.bVSync);
+    Edit.Draft.Values[FieldOfView]=110;
+    TestFalse(TEXT("A value change leaves the display alone"),Edit.Apply());
+    TestTrue(TEXT("Apply keeps the draft"),!Edit.IsDirty() && Edit.Saved.Values[FieldOfView]==110);
+    Edit.Graphics.FrameCap=60;
+    TestTrue(TEXT("A display change is reported"),Edit.Apply());
+    Edit.Draft.Values[FieldOfView]=90;
+    Edit.Cancel();
+    TestEqual(TEXT("Cancel returns to the last applied value"),Edit.Draft.Values[FieldOfView],110);
+    return true;
+}
 #endif
