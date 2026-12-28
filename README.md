@@ -70,7 +70,7 @@ Layouts are ETM1 text files in Saved/Foundry under the active game directory. Pa
 
 ## Development
 
-The game starts in /Engine/Maps/Entry. Nexus geometry is generated during play. Source/Eternum contains the gameplay module. Config/DefaultGame.ini holds mode defaults. FluxMovement.h declares movement options under [/Script/Eternum.FluxMovement]. Sensitivities, dead zone and FieldOfView are in [/Script/Eternum.Vanguard]. The combat section [Eternum.Weapon0] through [Eternum.Weapon10] accepts Damage, Capacity, Stock, Cycle, Reload and Range.
+The game starts in /Engine/Maps/Entry. Nexus geometry is generated during play. Source/Eternum contains the gameplay module. Config/DefaultGame.ini holds mode defaults. FluxMovement.h declares movement options under [/Script/Eternum.FluxMovement]. Sensitivities, dead zones and FieldOfView come from the in-game Settings screen, which overrides [/Script/Eternum.Vanguard] for the local player. The combat section [Eternum.Weapon0] through [Eternum.Weapon10] accepts Damage, Capacity, Stock, Cycle, Reload and Range.
 
 Run the editor automation test Eternum.Combat.HitGeometry to check ray geometry. Run Practice.cmd -EternumTest for a local save/load and match smoke test. It writes QA_roundtrip.etm and logs team counts and scoring in Saved/Logs. These checks do not certify hit registration.
 
