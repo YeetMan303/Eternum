@@ -320,10 +320,12 @@ void AVanguard::Collect_Implementation(){
   auto B=F->Pads[i];auto V=B.Pose.GetLocation();
   if(T<F->State->ReadyAt[i]||FVector::Dist(GetActorLocation(),V)>185)continue;
   if(GetWorld()->LineTraceTestByChannel(GetActorLocation(),V,ECC_Visibility,FCollisionQueryParams(NAME_None,false,this)))continue;
-  if(B.Kind==24){if(Shield>=200)continue;Shield=200;}
+  const float Overshield=2*GetDefault<ASlayerMode>()->MaxShield;
+  if(B.Kind==24){if(Shield>=Overshield)continue;Shield=Overshield;}
   else if(!Combat->Pickup(B.Kind-11))continue;
   F->State->ReadyAt[i]=T+B.Delay;return;
  }
+ Combat->CollectDrop();
 }
 
 void AFoundry::EndPlay(const EEndPlayReason::Type Reason){TheaterFlush(this);Super::EndPlay(Reason);}

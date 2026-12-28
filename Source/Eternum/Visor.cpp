@@ -285,39 +285,11 @@ void AVisor::DrawHUD()
                 Box(W-4-i*4,42,4,H-84,Tint);
             }
         }
-        // Use the same body and head volumes as the authoritative hitscan.
-        const FVector Eye=Pawn->GetPawnViewLocation();
-        const FVector Aim=PlayerOwner->GetControlRotation().Vector();
-        double Nearest=20000.;
-        FCollisionQueryParams AimQuery(SCENE_QUERY_STAT(ReticleAim),false,Pawn);
-        for(TActorIterator<AVanguard> It(GetWorld());It;++It)AimQuery.AddIgnoredActor(*It);
-        FHitResult Obstruction;
-        if(GetWorld()->LineTraceSingleByChannel(Obstruction,Eye,Eye+Aim*Nearest,ECC_Visibility,AimQuery))
-            Nearest=Obstruction.Distance;
-        bool EnemyAim=false,HeadAim=false;
-        auto RaySphere=[&](FVector Center,float Radius,double& Limit){
-            FVector Offset=Center-Eye;
-            const double Along=Offset|Aim;
-            const double Disc=Radius*Radius-(Offset-Aim*Along).SizeSquared();
-            if(Disc<0)return false;
-            const double Root=FMath::Sqrt(Disc);
-            if(Along+Root<0 || Along-Root>=Limit)return false;
-            Limit=FMath::Max(0.,Along-Root);return true;
-        };
-        for(TActorIterator<AVanguard> It(GetWorld());It;++It){
-            if(*It==Pawn || It->HP<=0)continue;
-            const ARoster* Other=It->GetPlayerState<ARoster>();
-            if(!Other)continue;
-            const FVector C=It->GetActorLocation();
-            const float Half=It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-            const float Radius=FMath::Min(31.f,Half*.48f);
-            bool IsEnemy=Other->Team!=Self->Team;
-            for(int J=0;J<=4;J++){
-                const double Z=FMath::Lerp(-Half+Radius,Half-Radius-28.f,J*.25f);
-                if(RaySphere(C+FVector(0,0,Z),Radius,Nearest)){EnemyAim=IsEnemy;HeadAim=false;}
-            }
-            if(RaySphere(C+FVector(0,0,Half-25),18,Nearest)){EnemyAim=IsEnemy;HeadAim=IsEnemy;}
-        }
+        // The combat component traces the same volumes as the authoritative hitscan.
+        const bool HeadAim=Combat->AimState==EFluxAim::EnemyHead;
+        const bool EnemyAim=HeadAim || Combat->AimState==EFluxAim::Enemy;
+        const bool FriendAim=Combat->AimState==EFluxAim::Friendly;
+        const FLinearColor FriendInk(.25f,1,.45f);
         const float Hit=Pulse(Combat->LastHitTime,.30f);
         const float Kill=Pulse(Combat->LastKillTime,.68f);
         const float Head=Pulse(Combat->LastHeadTime,.23f);
@@ -328,13 +300,13 @@ void AVisor::DrawHUD()
         const float Gap=8*Focus+Kick*3;
         auto Mark=[&](float U,float V,float A,float B,FLinearColor Ink,float T=1.6f)
         {
-            if(EnemyAim)Ink=Warning;
+            if(EnemyAim)Ink=Warning; else if(FriendAim)Ink=FriendInk;
             Line(X+U,Y+V,X+A,Y+B,Panel.CopyWithNewOpacity(.62f),T+1.5f);
             Line(X+U,Y+V,X+A,Y+B,Ink,T);
         };
         auto Bow=[&](float Radius,float Angle,float Span,FLinearColor Ink)
         {
-            if(EnemyAim)Ink=Warning;
+            if(EnemyAim)Ink=Warning; else if(FriendAim)Ink=FriendInk;
             Arc(Radius,Angle,Span,Panel.CopyWithNewOpacity(.61f),3.2f,14);
             Arc(Radius,Angle,Span,Ink,1.7f,14);
         };
@@ -496,6 +468,7 @@ void AVisor::DrawHUD()
             Label(TEXT("RELOADING"),X,Y+57,.95f,White);
         }
         else if (!Diving && !Combat->Ammo) Label(Combat->Reserve ? TEXT("RELOAD") : TEXT("EMPTY"),X,Y+46,1,Gold);
+        if (!Diving && Combat->DropInReach()) Label(TEXT("E  /  D-PAD UP    PICK UP WEAPON"),X,Y+78,.95f,White);
 
         // Movement radar measures planar distance and rotates with the camera.
         const float RX=105, RY=H-120, RR=72;
@@ -533,17 +506,18 @@ void AVisor::DrawHUD()
         Hull({{RX,RY-10},{RX-7,RY+7},{RX,RY+4}},Cyan,Clear);
         Label(TEXT("18 m"),47,H-55,1,Ice);
 
+        const float MaxShield=FMath::Max(1.f,GetDefault<ASlayerMode>()->MaxShield);
         const auto ShieldInk=Broken ? Warning : FLinearColor::LerpUsingHSV(Cyan,White,Hurt*Hurt);
         Hex(351,H-88,162,41,31,Ink,Rim);
         Line(222,H-129,488,H-129,Rim);
         Line(220,H-87,484,H-87,Rim);
-        Label(Broken?TEXT("SHIELD DOWN"):Pawn->Shield>100?TEXT("OVERSHIELD"):TEXT("SHIELDS"),268,H-114,.96f,ShieldInk,0);
-        Pips(262,H-105,220,11,Pawn->Shield*.01f,10,ShieldInk);
-        if (Pawn->Shield>100) Pips(262,H-105,220,11,(Pawn->Shield-100)*.01f,10,Gold);
+        Label(Broken?TEXT("SHIELD DOWN"):Pawn->Shield>MaxShield?TEXT("OVERSHIELD"):TEXT("SHIELDS"),268,H-114,.96f,ShieldInk,0);
+        Pips(262,H-105,220,11,Pawn->Shield/MaxShield,10,ShieldInk);
+        if (Pawn->Shield>MaxShield) Pips(262,H-105,220,11,(Pawn->Shield-MaxShield)/MaxShield,10,Gold);
         Hull({{234,H-114},{244,H-117},{254,H-114},{253,H-104},{244,H-96},{235,H-104}},ShieldInk.CopyWithNewOpacity(.22f),ShieldInk,2);
         Hull({{239,H-111},{244,H-113},{249,H-111},{249,H-105},{244,H-101},{239,H-105}},ShieldInk,Clear);
         Label(TEXT("HEALTH"),254,H-75,.96f,White,0);
-        Pips(250,H-65,229,7,Pawn->HP*.01f,1,Pawn->HP<45 ? Warning : Ice);
+        Pips(250,H-65,229,7,Pawn->HP/GetDefault<ASlayerMode>()->MaxHealth,1,Pawn->HP<45 ? Warning : Ice);
         Glow(229,H-78,229,H-60,Ice,5);
         Glow(220,H-69,238,H-69,Ice,5);
 
@@ -588,9 +562,9 @@ void AVisor::DrawHUD()
             Label(TEXT("HOLD  V  /  RS"),X,H-36,.9f,White);
         }
 
-        const bool SameWeapon=Pawn->DisplayWeapon==Id && Pawn->CounterValue>=0;
-        const int Shown=SameWeapon?Pawn->CounterValue:Combat->Ammo;
-        const int Stock=SameWeapon?Pawn->DisplayReserve:Combat->Reserve;
+        // Read the replicated magazine directly; a cached copy can trail a shot or swap.
+        const int Shown=Combat->Ammo;
+        const int Stock=Combat->Reserve;
         const float Fraction=Shown/float(FMath::Max(1,Combat->Capacity()));
         const FLinearColor Supply=Fraction<=0 ? Warning : Fraction<=.22f ? Gold : Cyan;
         const float L=W-253;

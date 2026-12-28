@@ -201,6 +201,7 @@ void ASlayerMode::ResetRound()
     Round->ResetAt = 0;
     Danger.Reset();
     for (TActorIterator<AFluxOrb> Orb(GetWorld()); Orb; ++Orb) Orb->Destroy();
+    for (TActorIterator<AFluxDrop> Drop(GetWorld()); Drop; ++Drop) Drop->Destroy();
     for (APlayerState* Entry : Round->PlayerArray)
     {
         auto* Stats = Cast<ARoster>(Entry);

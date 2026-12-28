@@ -2,6 +2,7 @@
 #include "SignalAudio.h"
 #include "FluxMovement.h"
 #include "FluxCombat.h"
+#include "FluxRules.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/DamageEvents.h"
@@ -20,6 +21,17 @@ void AVanguard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
  DOREPLIFETIME(AVanguard,OriginHit);
 }
 
+void AVanguard::PostInitializeComponents(){
+ Super::PostInitializeComponents();
+ if(!HasAuthority())return;
+ const ASlayerMode* Tuning=GetDefault<ASlayerMode>();
+ HP=Tuning->MaxHealth; Shield=LastShield=Tuning->MaxShield;
+}
+
+void AVanguard::OnRep_Shield(float Old){
+ if(Old>0&&Shield<=0&&Combat)Combat->OnShieldBroken.Broadcast();
+}
+
 void AVanguard::Tick(float D){
  Super::Tick(D);
  auto* S=GetWorld()->GetGameState<ARoundState>();
@@ -28,9 +40,11 @@ void AVanguard::Tick(float D){
  auto* Move=CastChecked<UFluxMovement>(GetCharacterMovement());
  if(HasAuthority()&&S->Live()){
   auto* G=GetWorld()->GetAuthGameMode<ASlayerMode>();
-  if(G && S->GetServerWorldTimeSeconds()-HurtAt>G->ShieldDelay && !(G->BlockSprintRecharge&&Move->IsSprinting())){
-   if(Shield<100)Shield=FMath::Min(100.f,Shield+D*G->ShieldRate);
-   HP=FMath::Min(100.f,HP+D*20);
+  if(G){
+   const float Since=S->GetServerWorldTimeSeconds()-HurtAt;
+   const bool Blocked=G->BlockSprintRecharge&&Move->IsSprinting();
+   Shield=FluxRules::Regen(Shield,G->MaxShield,G->ShieldRate,D,Since,G->ShieldDelay,Blocked);
+   HP=FluxRules::Regen(HP,G->MaxHealth,G->HealthRate,D,Since,G->ShieldDelay,Blocked);
   }
   if(GetActorLocation().Z < -900){TakeDamage(9999,FDamageEvent(),nullptr,nullptr);return;}
  }
@@ -45,7 +59,7 @@ void AVanguard::Tick(float D){
  Inspect=FMath::Max(0.f,Inspect-D*.8f);
  if(!IsLocallyControlled()||!IsPlayerControlled())return;
  if(LastShield>0&&Shield<=0)SignalAudio::Play(this,SignalAudio::Fracture);
- if(LastShield<100&&Shield>=100)SignalAudio::Play(this,SignalAudio::Recharge);
+ if(LastShield<GetDefault<ASlayerMode>()->MaxShield&&Shield>=GetDefault<ASlayerMode>()->MaxShield)SignalAudio::Play(this,SignalAudio::Recharge);
  LastShield=Shield;
  if(!PC)return;
  float T=GetWorld()->GetTimeSeconds();
@@ -135,11 +149,13 @@ float AVanguard::TakeDamage(float D,const FDamageEvent& E,AController* By,AActor
  if(Killer&&Killer!=Victim&&Killer->Team==Victim->Team&&!G->FriendlyFire)return 0;
  HurtAt=S->GetServerWorldTimeSeconds();
  OriginHit=Cause?Cause->GetActorLocation():GetActorLocation();
- if(Shield<=0 && E.DamageTypeClass==UFluxHeadDamage::StaticClass())D=FMath::Max(100.f,D);
- float Absorb=FMath::Min(D,Shield);
- Shield-=Absorb;
- HP-=D-Absorb;
- if(HP<=0){
+ const FluxRules::FDamageResult Result=FluxRules::ResolveDamage(Shield,HP,D,
+  E.DamageTypeClass==UFluxHeadDamage::StaticClass(),G->MaxHealth);
+ D=Result.Dealt; Shield=Result.Shield; HP=Result.Health;
+ if(Result.bShieldBroke&&Combat)Combat->OnShieldBroken.Broadcast();
+ if(Result.bKilled){
+  // Both go out before the actor is destroyed.
+  if(Combat){Combat->DropCarried();Combat->Eliminated();}
   Victim->Deaths++;
   Victim->ReturnAt=HurtAt+G->RespawnDelay;
   G->Danger.Add(GetActorLocation(),HurtAt);

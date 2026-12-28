@@ -6,6 +6,17 @@
 #include "GameFramework/DamageType.h"
 #include "FluxCombat.generated.h"
 
+// What the local player's reticle is resting on. Never reports anyone behind cover.
+UENUM(BlueprintType)
+enum class EFluxAim : uint8 { None, Friendly, Enemy, EnemyHead };
+
+UENUM(BlueprintType)
+enum class EFluxHit : uint8 { Body, Head, ShieldBreak, Elimination };
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFluxAimEvent, EFluxAim, Aim);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFluxHitEvent, EFluxHit, Hit);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FFluxVitalEvent);
+
 UCLASS()
 class UFluxHeadDamage : public UDamageType
 {
@@ -45,6 +56,23 @@ public:
     void Burst(FVector_NetQuantize Point, float Size);
 };
 
+// A weapon lying in the arena. It keeps the exact ammunition it was dropped with.
+UCLASS()
+class AFluxDrop : public AActor
+{
+    GENERATED_BODY()
+public:
+    AFluxDrop();
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    UPROPERTY(Replicated) int32 WeaponId = 0;
+    UPROPERTY(Replicated) int32 Ammo = 0;
+    UPROPERTY(Replicated) int32 Reserve = 0;
+    UPROPERTY(ReplicatedUsing=OnRep_Look) TObjectPtr<class USkeletalMesh> Look;
+    UFUNCTION() void OnRep_Look();
+private:
+    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Mesh;
+};
+
 UCLASS()
 class UFluxCombat : public UActorComponent
 {
@@ -63,6 +91,11 @@ public:
     void Grenade();
     void Sticky();
     bool Pickup(int32 Id);
+    // Server only. Takes ammo from, or exchanges the equipped weapon with, a nearby drop.
+    bool CollectDrop();
+    // Server only. Leaves the equipped weapon in the arena with its ammunition.
+    void DropCarried();
+    bool DropInReach() const;
     FString WeaponLabel() const;
     FString OtherLabel() const;
     int32 Capacity() const;
@@ -88,8 +121,20 @@ public:
     float LastHitTime = -100;
     float LastHeadTime=-100, LastBreakTime=-100, LastKillTime=-100;
     float LastMeleeTime=-100, LastThrowTime=-100;
+
+    // HUD and audio hooks. Aim fires on the owning client when the target changes.
+    EFluxAim AimState = EFluxAim::None;
+    UPROPERTY(BlueprintAssignable) FFluxAimEvent OnAimChanged;
+    // Server-confirmed damage dealt by this player, on the owning client.
+    UPROPERTY(BlueprintAssignable) FFluxHitEvent OnHitConfirmed;
+    // This character's own shield broke (server and clients) or was eliminated.
+    UPROPERTY(BlueprintAssignable) FFluxVitalEvent OnShieldBroken;
+    UPROPERTY(BlueprintAssignable) FFluxVitalEvent OnEliminated;
+
     UFUNCTION(Client, Reliable)
     void ConfirmHit(bool bHead, bool bBroken, bool bKill);
+    UFUNCTION(NetMulticast, Reliable)
+    void Eliminated();
 private:
     struct FPose
     {
@@ -102,6 +147,10 @@ private:
     UFUNCTION() void OnRep_WeaponId();
     void ExchangeSlots();
     void ReplaceEquipped(int32 Id);
+    void Equip(int32 Id, int32 Clip, int32 Stock);
+    bool CanExchange() const;
+    void DrawNew(int32 Id, int32 Clip, int32 Stock);
+    void UpdateAim();
     float DrawEnd=-100;
     uint32 Sequence = 0, Accepted = 0;
     float Ready = 0, ChargeStart = 0;
@@ -112,6 +161,8 @@ private:
     uint8 Queued=255;
     bool bReleased=false;
     float PredictedReady=0, BurstStart=0;
+    float Bloom=0, LastShotAt=-100;
+    int32 ShotIndex=0;
     UPROPERTY(Replicated) float ReloadEnd=-100;
     float LocalCharge=-100;
     TArray<uint32> Predictions;

@@ -63,6 +63,9 @@ public:
  UPROPERTY(Config) bool BlockSprintRecharge=true;
  UPROPERTY(Config) float ShieldDelay=4;
  UPROPERTY(Config) float ShieldRate=40;
+ UPROPERTY(Config) float MaxShield=100;
+ UPROPERTY(Config) float MaxHealth=100;
+ UPROPERTY(Config) float HealthRate=20;
  void StartPlay() override;
  void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
  APlayerController* Login(UPlayer* NewPlayer, ENetRole InRemoteRole, const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
@@ -89,7 +92,6 @@ public:
  UPROPERTY(ReplicatedUsing=OnSuit) int32 Brand=14433774;
  bool SentSuit=false;
  float IdlePhase=0, WalkWeight=0, LowerWeight=0, RollKick=0;
- int32 DisplayReserve=0, DisplayWeapon=-1;
  void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
  UPROPERTY() TObjectPtr<class UFluxCombat> Combat;
  UPROPERTY() TObjectPtr<class UCameraComponent> Cam;
@@ -116,7 +118,9 @@ public:
  void Animate(float D);
  UPROPERTY() TObjectPtr<class UPointLightComponent> Spark;
  UPROPERTY(Replicated) float HP=100;
- UPROPERTY(Replicated) float Shield=100;
+ UPROPERTY(ReplicatedUsing=OnRep_Shield) float Shield=100;
+ UFUNCTION() void OnRep_Shield(float Old);
+ void PostInitializeComponents() override;
  UPROPERTY(Replicated) float HurtAt=-10;
  UPROPERTY(Replicated) FVector OriginHit=FVector::ZeroVector;
  UPROPERTY(Config) float MouseX=0.14f;

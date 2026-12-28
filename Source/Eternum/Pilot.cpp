@@ -122,7 +122,7 @@ AVanguard::AVanguard(const FObjectInitializer& O)
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);Part->SetGenerateOverlapEvents(false);
     }
 }
-static int FamilyFor(int ID){return ID==1||ID==9?1:ID==4||ID==5||ID==10?2:0;}
+int32 FamilyFor(int32 ID){return ID==1||ID==9?1:ID==4||ID==5||ID==10?2:0;}
 void AVanguard::Paint(int32 Team)
 {
     int ID=Combat->WeaponId,Family=FamilyFor(ID);
@@ -197,7 +197,6 @@ void AVanguard::Animate(float D){
         if(Anim)for(auto* G:{Gun.Get(),RemoteGun.Get()}){G->PlayAnimation(Anim,false);G->SetPlayRate(Anim->GetPlayLength()/Combat->ReloadDuration());}
     }
     WasReload=Combat->bReloading;
-    if(Local){DisplayReserve=Combat->Reserve;DisplayWeapon=Combat->WeaponId;}
     if(Local&&CounterValue!=Combat->Ammo){
         CounterValue=Combat->Ammo;
         Digits->SetText(FText::FromString(FString::Printf(TEXT("%02d"),CounterValue)));

@@ -1,6 +1,9 @@
 #include "FluxCombat.h"
+#include "FluxRules.h"
+#include "FluxWeaponData.h"
 #include "SignalAudio.h"
 #include "FluxMovement.h"
+#include "Engine/SkeletalMesh.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -21,7 +24,11 @@
 #include "UObject/ConstructorHelpers.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #endif
+
+extern int32 FamilyFor(int32 Id);
 
 namespace Flux
 {
@@ -33,42 +40,79 @@ namespace Flux
         bool Precision, Auto;
         float Speed = 0;
         float Kick=1, Friction=.2f;
+        int32 Burst=1, Pellets=1;
+        float PelletCone=0;
+        float Spread=0, Bloom=0, MaxSpread=0;
+        float FalloffSlope=.52f, MinScale=.25f;
     };
+    // Defaults only. A weapon data table, then [Eternum.WeaponN] ini keys, override them.
     FSpec Kit[] = {
-        {TEXT("VECTOR / 03"),36,108,12.5f,.405f,1.55f,5500,true,false},
-        {TEXT("IRIS"),12,48,25,.232f,1.1f,3300,true,false},
-        {TEXT("CIRRUS"),40,120,13,.081f,1.65f,2200,false,true},
-        {TEXT("ZENITH"),4,4,155,1.1f,2.3f,18000,true,false},
-        {TEXT("FAULT"),6,12,26,.86f,1.95f,550,false,false},
-        {TEXT("QUASAR"),2,2,280,1.15f,2.35f,0,false,false,2850},
-        {TEXT("CIPHER"),15,45,37,.36f,1.5f,7000,true,false},
-        {TEXT("DRIFT"),48,144,10,.051f,1.45f,1450,false,true},
-        {TEXT("CORONA"),100,0,17,.096f,0,2700,false,true},
-        {TEXT("ARC"),8,0,240,.78f,0,260,false,false},
-        {TEXT("NEBULA"),6,6,255,.63f,2,0,false,false,2030}
+        {TEXT("VECTOR / 03"),36,108,12.5f,.405f,1.55f,5500,true,false,0,.62f,.24f,3},
+        {TEXT("IRIS"),12,48,25,.232f,1.1f,3300,true,false,0,.76f,.235f},
+        {TEXT("CIRRUS"),40,120,13,.081f,1.65f,2200,false,true,0,.48f,.19f,1,1,0,.4f,.15f,1.8f},
+        {TEXT("ZENITH"),4,4,155,1.1f,2.3f,18000,true,false,0,1.65f,.12f},
+        {TEXT("FAULT"),6,12,26,.86f,1.95f,550,false,false,0,1.34f,.08f,1,11,.105f},
+        {TEXT("QUASAR"),2,2,280,1.15f,2.35f,0,false,false,2850,1.53f,0},
+        {TEXT("CIPHER"),15,45,37,.36f,1.5f,7000,true,false,0,.94f,.18f},
+        {TEXT("DRIFT"),48,144,10,.051f,1.45f,1450,false,true,0,.39f,.17f,1,1,0,.8f,.12f,2.5f},
+        {TEXT("CORONA"),100,0,17,.096f,0,2700,false,true,0,.42f,.18f,1,1,0,.3f,.05f,1.2f},
+        {TEXT("ARC"),8,0,240,.78f,0,260,false,false,0,.73f,0},
+        {TEXT("NEBULA"),6,6,255,.63f,2,0,false,false,2030,1.14f,0}
     };
     float BurstGap = .064f;
     int32 MaxGrenades = 2;
+    float MeleeDamage=110, BackDamage=450, MeleeRange=175, MeleeCooldown=.72f;
+    float GrenadeDamage=235, GrenadeRadius=490, GrenadeSpeed=1650, GrenadeFuse=1.85f, GrenadeCooldown=.46f;
+    float DropLifetime=30, PickupRange=185, SpreadRecovery=4;
+
+    void Apply(FSpec& K,const FFluxWeaponRow& R)
+    {
+        K.Capacity=R.Capacity; K.Stock=R.Stock; K.Damage=R.Damage; K.Cycle=R.Cycle;
+        K.Reload=R.Reload; K.Range=R.Range; K.Precision=R.Precision; K.Auto=R.Auto;
+        K.Speed=R.Speed; K.Kick=R.Recoil; K.Friction=R.Friction; K.Burst=R.Burst;
+        K.Pellets=R.Pellets; K.PelletCone=R.PelletCone; K.Spread=R.Spread; K.Bloom=R.Bloom;
+        K.MaxSpread=R.MaxSpread; K.FalloffSlope=R.FalloffSlope; K.MinScale=R.MinDamageScale;
+    }
+
     void ReadBalance()
     {
         // Called on the game thread before the first player starts.
         static bool bLoaded=false;
         if (bLoaded) return;
         bLoaded=true;
+        const TCHAR* Shared=TEXT("Eternum.Combat");
+        const UDataTable* Table=nullptr;
+        FString Path;
+        if (GConfig->GetString(Shared,TEXT("WeaponTable"),Path,GGameIni) && !Path.IsEmpty())
+            Table=LoadObject<UDataTable>(nullptr,*Path,nullptr,LOAD_NoWarn|LOAD_Quiet);
+        auto ReadFloat=[](const TCHAR* Group,const TCHAR* Key,float& Value,float Min,float Max)
+        {
+            float V;
+            if (GConfig->GetFloat(Group,Key,V,GGameIni) && FMath::IsFinite(V))
+                Value=FMath::Clamp(V,Min,Max);
+        };
+        ReadFloat(Shared,TEXT("MeleeDamage"),MeleeDamage,0,1000);
+        ReadFloat(Shared,TEXT("BackDamage"),BackDamage,0,1000);
+        ReadFloat(Shared,TEXT("MeleeRange"),MeleeRange,50,400);
+        ReadFloat(Shared,TEXT("MeleeCooldown"),MeleeCooldown,.1f,5);
+        ReadFloat(Shared,TEXT("GrenadeDamage"),GrenadeDamage,0,1000);
+        ReadFloat(Shared,TEXT("GrenadeRadius"),GrenadeRadius,50,2000);
+        ReadFloat(Shared,TEXT("GrenadeSpeed"),GrenadeSpeed,200,5000);
+        ReadFloat(Shared,TEXT("GrenadeFuse"),GrenadeFuse,.2f,10);
+        ReadFloat(Shared,TEXT("GrenadeCooldown"),GrenadeCooldown,.1f,5);
+        ReadFloat(Shared,TEXT("DropLifetime"),DropLifetime,1,600);
+        ReadFloat(Shared,TEXT("PickupRange"),PickupRange,50,500);
+        ReadFloat(Shared,TEXT("SpreadRecovery"),SpreadRecovery,0,60);
+        ReadFloat(TEXT("Eternum.Weapon0"),TEXT("BurstGap"),BurstGap,.02f,.3f);
         for (int32 i=0;i<int32(UE_ARRAY_COUNT(Kit));++i)
         {
             FSpec& K=Kit[i];
+            if (Table)
+                if (const FFluxWeaponRow* Row=Table->FindRow<FFluxWeaponRow>(
+                    FName(*FString::Printf(TEXT("Weapon%d"),i)),TEXT("Flux"),false))
+                    Apply(K,*Row);
             const FString Group=FString::Printf(TEXT("Eternum.Weapon%d"),i);
-            constexpr float KickScale[]={.62f,.76f,.48f,1.65f,1.34f,1.53f,.94f,.39f,.42f,.73f,1.14f};
-            constexpr float Drag[]={.24f,.235f,.19f,.12f,.08f,0,.18f,.17f,.18f,0,0};
-            K.Kick=KickScale[i];
-            K.Friction=Drag[i];
-            auto Read=[&](const TCHAR* Key,float& Value,float Min,float Max)
-            {
-                float V;
-                if (GConfig->GetFloat(*Group,Key,V,GGameIni) && FMath::IsFinite(V))
-                    Value=FMath::Clamp(V,Min,Max);
-            };
+            auto Read=[&](const TCHAR* Key,float& Value,float Min,float Max){ ReadFloat(*Group,Key,Value,Min,Max); };
             Read(TEXT("Damage"),K.Damage,1,1000);
             Read(TEXT("Cycle"),K.Cycle,.04f,8);
             Read(TEXT("Reload"),K.Reload,.05f,12);
@@ -77,12 +121,16 @@ namespace Flux
             Read(TEXT("Recoil"),K.Kick,0,3);
             Read(TEXT("Friction"),K.Friction,0,.3f);
             int32 N;
-            if (GConfig->GetInt(*Group,TEXT("Capacity"),N,GGameIni)) K.Capacity=FMath::Clamp(N,1,500);
-            if (GConfig->GetInt(*Group,TEXT("Stock"),N,GGameIni)) K.Stock=FMath::Clamp(N,0,5000);
-            if (!i) Read(TEXT("BurstGap"),BurstGap,.02f,.3f);
+            if (GConfig->GetInt(*Group,TEXT("Capacity"),N,GGameIni)) K.Capacity=N;
+            if (GConfig->GetInt(*Group,TEXT("Stock"),N,GGameIni)) K.Stock=N;
+            // Table rows are not trusted to be sane either.
+            K.Capacity=FMath::Clamp(K.Capacity,1,500);
+            K.Stock=FMath::Clamp(K.Stock,0,5000);
+            K.Burst=FMath::Clamp(K.Burst,1,10);
+            K.Pellets=FMath::Clamp(K.Pellets,1,32);
+            K.Cycle=FMath::Max3(K.Cycle,.04f,K.Burst>1 ? BurstGap*K.Burst : 0.f);
         }
-        Kit[0].Cycle=FMath::Max(Kit[0].Cycle,BurstGap*3);
-        GConfig->GetInt(TEXT("Eternum.Combat"),TEXT("Grenades"),MaxGrenades,GGameIni);
+        GConfig->GetInt(Shared,TEXT("Grenades"),MaxGrenades,GGameIni);
         MaxGrenades=FMath::Clamp(MaxGrenades,0,8);
     }
     enum EInput : uint8 { Press, Release, Refill, Switch, Strike, Frag, Stick, SlotOne, SlotTwo };
@@ -95,9 +143,9 @@ namespace Flux
     {
         return !bOccupied && Wait>=0.f && Wait<=(bIrisTap ? .115f : Buffer);
     }
-    float Falloff(float Distance,float Range)
+    float Falloff(float Distance,float Range,float Slope=.52f,float MinScale=.25f)
     {
-        return 1.f-FMath::Clamp((Distance/Range-1)*.52f,0.f,.75f);
+        return 1.f-FMath::Clamp((Distance/Range-1)*Slope,0.f,1.f-MinScale);
     }
     float Charge(float Age) { return FMath::Clamp(.33f+Age*.74f,.33f,1.f); }
     bool PoundBusy(ACharacter* Pawn)
@@ -117,18 +165,7 @@ namespace Flux
             Source->ConfirmHit(bHead,Before>0 && Applied>=Before,!IsValid(Target) || (Victim && Victim->HP<=0));
     }
 
-    // Ray entry distance to one historical sphere, clipped by the nearest wall.
-    bool Intersect(FVector Eye, FVector Dir, FVector Center, float Radius, double& Limit)
-    {
-        const FVector Offset = Center-Eye;
-        const double T = Offset | Dir;
-        const double Disc = Radius*Radius - (Offset - Dir*T).SizeSquared();
-        if (Disc < 0) return false;
-        const double Root = FMath::Sqrt(Disc);
-        if (T + Root < 0 || T - Root >= Limit) return false;
-        Limit = FMath::Max(0., T-Root);
-        return true;
-    }
+    using FluxRules::Intersect;
 }
 
 UFluxCombat::UFluxCombat()
@@ -165,6 +202,40 @@ void UFluxCombat::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
     DOREPLIFETIME_CONDITION(UFluxCombat, RejectedInputs, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(UFluxCombat, RewindMs, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(UFluxCombat, ServerHz, COND_OwnerOnly);
+}
+
+void UFluxCombat::UpdateAim()
+{
+    const ACharacter* Pawn=CastChecked<ACharacter>(GetOwner());
+    const ARoster* Self=Pawn->GetPlayerState<ARoster>();
+    EFluxAim Found=EFluxAim::None;
+    if (Self)
+    {
+        const FVector Eye=Pawn->GetPawnViewLocation();
+        const FVector Aim=Pawn->GetControlRotation().Vector();
+        double Nearest=20000.;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(ReticleAim),false,Pawn);
+        for (TActorIterator<AVanguard> It(GetWorld());It;++It) Query.AddIgnoredActor(*It);
+        // Geometry is traced first, so nothing behind it can be reported.
+        FHitResult Wall;
+        if (GetWorld()->LineTraceSingleByChannel(Wall,Eye,Eye+Aim*Nearest,ECC_Visibility,Query))
+            Nearest=Wall.Distance;
+        for (TActorIterator<AVanguard> It(GetWorld());It;++It)
+        {
+            if (*It==Pawn || It->HP<=0 || It->IsHidden()) continue;
+            const ARoster* Other=It->GetPlayerState<ARoster>();
+            if (!Other) continue;
+            bool bHead=false;
+            if (FluxRules::TraceBody(Eye,Aim,It->GetActorLocation(),
+                It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Nearest,bHead))
+                Found=Other->Team==Self->Team ? EFluxAim::Friendly : bHead ? EFluxAim::EnemyHead : EFluxAim::Enemy;
+        }
+    }
+    if (Found!=AimState)
+    {
+        AimState=Found;
+        OnAimChanged.Broadcast(Found);
+    }
 }
 
 FString UFluxCombat::WeaponLabel() const { return Flux::Kit[WeaponId].Name; }
@@ -257,11 +328,36 @@ void UFluxCombat::ExchangeSlots()
     ActiveSlot=3-ActiveSlot;
 }
 
-void UFluxCombat::ReplaceEquipped(int32 Id)
+void UFluxCombat::Equip(int32 Id,int32 Clip,int32 Stock)
 {
     WeaponId=Id;
-    Ammo=Flux::Kit[Id].Capacity;
-    Reserve=Flux::Kit[Id].Stock;
+    Ammo=Clip;
+    Reserve=Stock;
+    Bloom=0;
+}
+
+void UFluxCombat::ReplaceEquipped(int32 Id)
+{
+    Equip(Id,Flux::Kit[Id].Capacity,Flux::Kit[Id].Stock);
+}
+
+bool UFluxCombat::CanExchange() const
+{
+    return !((!bReloading && GetWorld()->GetTimeSeconds()<Ready) || BurstLeft || Queued==Flux::Switch);
+}
+
+// The weapon being replaced stays in the arena, so no ammunition is lost.
+void UFluxCombat::DrawNew(int32 Id,int32 Clip,int32 Stock)
+{
+    DropCarried();
+    Queued=255;
+    Equip(Id,Clip,Stock);
+    OnRep_WeaponId();
+    bHeld=bReloading=false;
+    BurstLeft=0;
+    PredictedReady=DrawEnd=Ready=GetWorld()->GetTimeSeconds()+.24f;
+    GetOwner()->ForceNetUpdate();
+    Gesture(Flux::Switch);
 }
 
 bool UFluxCombat::Pickup(int32 Id)
@@ -283,19 +379,107 @@ bool UFluxCombat::Pickup(int32 Id)
         Value=Max;
         return true;
     }
-    const float Now=GetWorld()->GetTimeSeconds();
-    if ((!bReloading && Now<Ready) || BurstLeft || Queued==Flux::Switch) return false;
-    Queued=255;
-    ReplaceEquipped(Id);
-    OnRep_WeaponId();
-    bHeld=bReloading=false;
-    BurstLeft=0;
-    PredictedReady=DrawEnd=Ready=Now+.24f;
-    GetOwner()->ForceNetUpdate();
-    Gesture(Flux::Switch);
+    if (!CanExchange()) return false;
+    DrawNew(Id,K.Capacity,K.Stock);
     return true;
 }
 
+void UFluxCombat::DropCarried()
+{
+    AVanguard* Pawn=Cast<AVanguard>(GetOwner());
+    if (!Pawn || !Pawn->HasAuthority() || Ammo+Reserve<=0) return;
+    FVector Point=Pawn->GetActorLocation();
+    // Weapons which fall out of the arena are gone.
+    if (Point.Z<-800) return;
+    FHitResult Floor;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(FluxDrop),false,Pawn);
+    if (GetWorld()->LineTraceSingleByChannel(Floor,Point,Point-FVector(0,0,600),ECC_Visibility,Query))
+        Point=Floor.Location+FVector(0,0,12);
+    AFluxDrop* Drop=GetWorld()->SpawnActor<AFluxDrop>(Point,FRotator(0,Pawn->GetActorRotation().Yaw,90));
+    if (!Drop) return;
+    Drop->WeaponId=WeaponId;
+    Drop->Ammo=Ammo;
+    Drop->Reserve=Reserve;
+    const int32 Family=FamilyFor(WeaponId);
+    if (Pawn->Arsenal.IsValidIndex(Family)) Drop->Look=Pawn->Arsenal[Family];
+    Drop->OnRep_Look();
+    Drop->SetLifeSpan(Flux::DropLifetime);
+}
+
+bool UFluxCombat::DropInReach() const
+{
+    for (TActorIterator<AFluxDrop> It(GetWorld());It;++It)
+    {
+        if (FVector::Dist(GetOwner()->GetActorLocation(),It->GetActorLocation())>Flux::PickupRange) continue;
+        const int32 Id=It->WeaponId;
+        if ((Id!=WeaponId && Id!=OtherId) || Id<0 || Id>10) return true;
+        // A carried weapon is only worth a prompt while there is room for its ammunition.
+        const Flux::FSpec& K=Flux::Kit[Id];
+        if (K.Stock ? (Id==WeaponId ? Reserve : OtherReserve)<K.Stock : (Id==WeaponId ? Ammo : OtherAmmo)<K.Capacity)
+            return true;
+    }
+    return false;
+}
+
+bool UFluxCombat::CollectDrop()
+{
+    if (!GetOwner()->HasAuthority()) return false;
+    const FVector Here=GetOwner()->GetActorLocation();
+    AFluxDrop* Nearest=nullptr;
+    double Best=Flux::PickupRange;
+    for (TActorIterator<AFluxDrop> It(GetWorld());It;++It)
+    {
+        AFluxDrop* Drop=*It;
+        const double Distance=FVector::Dist(Here,Drop->GetActorLocation());
+        if (Drop->IsActorBeingDestroyed() || Distance>Flux::PickupRange ||
+            Drop->WeaponId<0 || Drop->WeaponId>10) continue;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(FluxPickup),false,GetOwner());
+        if (GetWorld()->LineTraceTestByChannel(Here,Drop->GetActorLocation(),ECC_Visibility,Query)) continue;
+        const int32 Id=Drop->WeaponId;
+        if (Id==WeaponId || Id==OtherId)
+        {
+            const Flux::FSpec& K=Flux::Kit[Id];
+            int32& Clip=Id==WeaponId ? Ammo : OtherAmmo;
+            int32& Stock=Id==WeaponId ? Reserve : OtherReserve;
+            const int32 Moved=K.Stock
+                ? FluxRules::TransferAmmo(Stock,K.Stock,Drop->Reserve)+FluxRules::TransferAmmo(Stock,K.Stock,Drop->Ammo)
+                : FluxRules::TransferAmmo(Clip,K.Capacity,Drop->Ammo);
+            if (!Moved) continue;
+            if (Drop->Ammo+Drop->Reserve<=0) Drop->Destroy();
+            else Drop->ForceNetUpdate();
+            GetOwner()->ForceNetUpdate();
+            return true;
+        }
+        if (Distance<=Best) { Best=Distance; Nearest=Drop; }
+    }
+    if (!Nearest || !CanExchange()) return false;
+    const int32 Id=Nearest->WeaponId, Clip=Nearest->Ammo, Stock=Nearest->Reserve;
+    Nearest->Destroy();
+    DrawNew(Id,Clip,Stock);
+    return true;
+}
+
+void UFluxCombat::Eliminated_Implementation() { OnEliminated.Broadcast(); }
+
+AFluxDrop::AFluxDrop()
+{
+    bReplicates=true;
+    Mesh=CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Weapon"));
+    SetRootComponent(Mesh);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetGenerateOverlapEvents(false);
+}
+
+void AFluxDrop::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AFluxDrop, WeaponId);
+    DOREPLIFETIME(AFluxDrop, Ammo);
+    DOREPLIFETIME(AFluxDrop, Reserve);
+    DOREPLIFETIME(AFluxDrop, Look);
+}
+
+void AFluxDrop::OnRep_Look() { Mesh->SetSkeletalMesh(Look); }
 void UFluxCombat::Command_Implementation(uint8 Op, uint32 Number, FVector_NetQuantizeNormal Direction)
 {
     using namespace Flux;
@@ -367,7 +551,7 @@ void UFluxCombat::ExecuteInput(uint8 Op,FVector Aim)
         bHeld=true;
         BurstStart=ChargeStart=Now;
         if (WeaponId==10) return;
-        BurstLeft=WeaponId==0 ? FMath::Min(3, Ammo) : 1;
+        BurstLeft=FMath::Min(K.Burst, Ammo);
         bFirst=true;
         Shoot(Aim);
         break;
@@ -387,7 +571,7 @@ void UFluxCombat::ExecuteInput(uint8 Op,FVector Aim)
         Gesture(Switch);
         break;
     case Strike:
-        Ready=Now+.72f;
+        Ready=Now+MeleeCooldown;
         Gesture(Strike);
         Swing(false);
         break;
@@ -397,8 +581,8 @@ void UFluxCombat::ExecuteInput(uint8 Op,FVector Aim)
         {
             --Grenades;
             Gesture(Op);
-            Ready=Now+.46f;
-            Launch((Control+FVector(0,0,.16)).GetSafeNormal(),1650,235,490,true,Op==Stick);
+            Ready=Now+GrenadeCooldown;
+            Launch((Control+FVector(0,0,.16)).GetSafeNormal(),GrenadeSpeed,GrenadeDamage,GrenadeRadius,true,Op==Stick);
         }
         break;
     default: ++RejectedInputs;
@@ -416,6 +600,7 @@ void UFluxCombat::TickComponent(float Dt, ELevelTick Kind, FActorComponentTickFu
         Queued=255;
         BurstLeft=0;
     }
+    if (Pawn->IsLocallyControlled() && Pawn->IsPlayerControlled()) UpdateAim();
     if (!GetOwner()->HasAuthority()) return;
     TickWindow+=Dt;
     ++TickCount;
@@ -432,7 +617,7 @@ void UFluxCombat::TickComponent(float Dt, ELevelTick Kind, FActorComponentTickFu
     const Flux::FSpec& K=Flux::Kit[WeaponId];
     if (bReloading)
     {
-        const int32 Count=FMath::Min(K.Capacity-Ammo,Reserve);
+        const int32 Count=FluxRules::ReloadCount(Ammo,K.Capacity,Reserve);
         Ammo+=Count;
         Reserve-=Count;
         bReloading=false;
@@ -474,11 +659,7 @@ void UFluxCombat::Shoot(FVector Aim)
     --Ammo;
     BurstLeft=FMath::Max(0,BurstLeft-1);
     const float Due=Ready;
-    Ready=Now+K.Cycle;
-    if (WeaponId==0)
-        Ready=BurstLeft ? Now+BurstGap : FMath::Max(Now+BurstGap,BurstStart+K.Cycle);
-    else if (K.Auto && !bFirst)
-        Ready=FMath::Max(Now+.75f*K.Cycle,Due+K.Cycle);
+    Ready=FluxRules::NextShot(Now,Due,K.Cycle,K.Burst,BurstLeft,BurstGap,BurstStart,K.Auto,bFirst);
     const uint32 bPredict=bFirst ? Trigger : 0;
     bFirst=false;
     const FVector Eye=Pawn->GetPawnViewLocation();
@@ -513,54 +694,49 @@ void UFluxCombat::Shoot(FVector Aim)
         Targets.Add(FTarget{*It,Victim->At(Sample)});
     }
 
-    const int32 Count=WeaponId==4 ? 11 : 1;
+    const int32 Count=K.Pellets;
+    Bloom=FMath::Max(0.f,Bloom-(Now-LastShotAt)*SpreadRecovery);
+    LastShotAt=Now;
+    Aim=FluxRules::Spread(Aim,FMath::Min(K.MaxSpread,K.Spread+Bloom),++ShotIndex);
+    Bloom=FMath::Min(Bloom+K.Bloom,FMath::Max(0.f,K.MaxSpread-K.Spread));
     const FRotationMatrix Basis(Aim.Rotation());
     const FVector Right=Basis.GetUnitAxis(EAxis::Y);
     const FVector Up=Basis.GetUnitAxis(EAxis::Z);
     FVector End=Eye;
-    TMap<ACharacter*,float> Hits;
-    bool bCritical=false;
+    struct FHurt { float Damage=0; bool bHead=false; };
+    TMap<ACharacter*,FHurt> Hits;
     for (int32 i=0;i<Count;++i)
     {
         const float Theta=i*2.399963f;
-        const float Spread=.105f*FMath::Sqrt(i/10.f);
+        const float Spread=Count>1 ? K.PelletCone*FMath::Sqrt(float(i)/(Count-1)) : 0.f;
         const FVector Ray=(Aim+Spread*(Right*FMath::Cos(Theta)+Up*FMath::Sin(Theta))).GetSafeNormal();
         double Distance=K.Range*2.5;
         FHitResult Wall;
         if (GetWorld()->LineTraceSingleByChannel(Wall,Eye,Eye+Distance*Ray,ECC_Visibility,Query)) Distance=Wall.Distance;
         ACharacter* Target=nullptr;
+        bool bHead=false;
         for (const FTarget& T : Targets)
         {
-            const FVector C=T.Pose.Center;
-            const float H=T.Pose.Height;
-            const float BodyRadius=FMath::Min(31.f,H*.48f);
-            // A chain of overlapping volumes shortens with crouching.
-            for (int32 j=0;j<=4;++j)
-            {
-                const double Z=FMath::Lerp(-H+BodyRadius,H-BodyRadius-28.f,j*.25f);
-                if (Intersect(Eye,Ray,C+FVector(0,0,Z),BodyRadius,Distance))
-                {
-                    Target=T.Actor;
-                    bCritical=false;
-                }
-            }
-            if (Intersect(Eye,Ray,C+FVector(0,0,H-25),18,Distance))
+            bool bThisHead=false;
+            if (FluxRules::TraceBody(Eye,Ray,T.Pose.Center,T.Pose.Height,Distance,bThisHead))
             {
                 Target=T.Actor;
-                bCritical=K.Precision;
+                bHead=bThisHead && K.Precision;
             }
         }
         if (!i) End=Eye+Ray*Distance;
         if (Target)
         {
-            const float Scale=Falloff(float(Distance),K.Range);
-            Hits.FindOrAdd(Target)+=K.Damage*Scale;
+            const float Scale=Falloff(float(Distance),K.Range,K.FalloffSlope,K.MinScale);
+            FHurt& Hurt=Hits.FindOrAdd(Target);
+            Hurt.Damage+=K.Damage*Scale;
+            Hurt.bHead|=bHead;
         }
     }
     TraceFX(Eye,End,bPredict);
     for (const auto& Hit : Hits)
     {
-        if (IsValid(Hit.Key)) Deal(Hit.Key,Hit.Value,Pawn->GetController(),Pawn,this,bCritical);
+        if (IsValid(Hit.Key)) Deal(Hit.Key,Hit.Value.Damage,Pawn->GetController(),Pawn,this,Hit.Value.bHead);
     }
 }
 
@@ -571,14 +747,14 @@ void UFluxCombat::Swing(bool bBlade)
     const FVector Forward=Pawn->GetBaseAimRotation().Vector();
     FHitResult Hit;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(FluxSwing),false,Pawn);
-    if (!GetWorld()->SweepSingleByChannel(Hit,Eye,Eye+Forward*(bBlade ? Flux::Kit[9].Range : 175.f),FQuat::Identity,
+    if (!GetWorld()->SweepSingleByChannel(Hit,Eye,Eye+Forward*(bBlade ? Flux::Kit[9].Range : Flux::MeleeRange),FQuat::Identity,
         ECC_Pawn,FCollisionShape::MakeSphere(27),Query)) return;
     ACharacter* Target=Cast<ACharacter>(Hit.GetActor());
     if (!Target || (Forward | (Target->GetActorLocation()-Pawn->GetActorLocation()).GetSafeNormal())<.42) return;
     Query.AddIgnoredActor(Target);
     if (GetWorld()->LineTraceTestByChannel(Eye,Hit.ImpactPoint,ECC_Visibility,Query)) return;
     const bool bBack=(Target->GetActorForwardVector() | (Target->GetActorLocation()-Pawn->GetActorLocation()).GetSafeNormal2D())>.72;
-    const float Damage=bBack ? 450.f : (bBlade ? Flux::Kit[9].Damage : 110.f);
+    const float Damage=bBack ? Flux::BackDamage : (bBlade ? Flux::Kit[9].Damage : Flux::MeleeDamage);
     Flux::Deal(Target,Damage,Pawn->GetController(),Pawn,this);
 }
 
@@ -603,6 +779,9 @@ void UFluxCombat::ConfirmHit_Implementation(bool bHead,bool bBroken,bool bKill)
     if (bHead) LastHeadTime=LastHitTime;
     if (bBroken) LastBreakTime=LastHitTime;
     if (bKill) LastKillTime=LastHitTime;
+    OnHitConfirmed.Broadcast(bHead ? EFluxHit::Head : EFluxHit::Body);
+    if (bBroken) OnHitConfirmed.Broadcast(EFluxHit::ShieldBreak);
+    if (bKill) OnHitConfirmed.Broadcast(EFluxHit::Elimination);
 }
 
 void UFluxCombat::ShowFlash()
@@ -657,7 +836,7 @@ void UFluxCombat::Launch(FVector Direction,float Speed,float Damage,float Radius
     Orb->Radius=Radius;
     Orb->bThrown=bThrown;
     Orb->bSticky=bSticky;
-    Orb->Fuse=bThrown ? 1.85f : 5.f;
+    Orb->Fuse=bThrown ? Flux::GrenadeFuse : 5.f;
     Orb->Credit=Pawn->GetController();
 }
 
@@ -867,6 +1046,26 @@ bool FEternumHitGeometry::RunTest(const FString& Parameters)
     TestEqual(TEXT("Negative time bounded"),Flux::RewindBudget(-1),0.f);
     TestEqual(TEXT("Normal time preserved"),Flux::RewindBudget(60),60.f);
     TestEqual(TEXT("Excess time bounded"),Flux::RewindBudget(150),140.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumWeaponTable, "Eternum.Combat.WeaponTable",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumWeaponTable::RunTest(const FString& Parameters)
+{
+    FString Csv;
+    if (!TestTrue(TEXT("CSV present"),FFileHelper::LoadFileToString(Csv,
+        *FPaths::Combine(FPaths::ProjectDir(),TEXT("Build/DT_Weapons.csv"))))) return false;
+    UDataTable* Table=NewObject<UDataTable>();
+    Table->RowStruct=FFluxWeaponRow::StaticStruct();
+    TestEqual(TEXT("CSV imports cleanly"),Table->CreateTableFromCSVString(Csv).Num(),0);
+    TestEqual(TEXT("One row per weapon"),Table->GetRowMap().Num(),int32(UE_ARRAY_COUNT(Flux::Kit)));
+    for (int32 i=0;i<int32(UE_ARRAY_COUNT(Flux::Kit));++i)
+    {
+        const FFluxWeaponRow* Row=Table->FindRow<FFluxWeaponRow>(FName(*FString::Printf(TEXT("Weapon%d"),i)),TEXT("Test"));
+        if (!TestNotNull(TEXT("Row"),Row)) continue;
+        TestTrue(TEXT("Playable row"),Row->Capacity>0 && Row->Cycle>0 && Row->Damage>0 && Row->Pellets>0 && Row->Burst>0);
+    }
     return true;
 }
 #endif
