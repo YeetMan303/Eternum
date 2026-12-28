@@ -8,6 +8,9 @@ Double-click **Play Eternum.cmd**. It prefers Releases/Windows/Eternum.exe and f
 
 Select chest and helmet separately. Vanguard, Strider, Bastion and Helios fit all four helmets. Choose a stripe color and place a mark on the left chest, right chest or wrist. L opens the 5 by 5 logo grid. Click cells or move with the arrows and toggle with Space. R clears the grid. Press Enter to return, then Enter to save your full style. Escape discards the panel changes. Q and E rotate the preview, Space zooms and T previews the other team. Preview team does not change team assignment. Style and settings are stored locally in GameUserSettings.ini and appearance is sent to the match server on spawn.
 
+## Settings and menus
+
+Choose 7 on the main menu. Settings covers resolution, display mode, VSync, frame rate cap, five volumes, field of view, mouse and controller sensitivity, dead zones, aim acceleration, inverted look, and key and controller bindings. Changes take effect on Apply. Cancel or Back discards them, and Back asks first. Master and Effects volume affect sound today. Music, Dialogue and Interface are saved for content that does not exist yet. Settings are stored in GameUserSettings.ini; values saved by earlier builds are carried over.
 ## Theater
 
 Practice matches record locally in Saved/Theater/Last.etf under the running build. The newest recording replaces the previous one and holds up to 9,000 samples at roughly ten per second. Return to the menu with Escape and choose 6. Space pauses or resumes, Left and Right seek five seconds, Tab cycles players and C switches between chase and eye cameras. Escape returns to the menu. Theater reconstructs positions, animation, appearance, weapon states and scores. Audio, full projectile paths and the original first-person weapon view are omitted. LAN matches are not recorded.
