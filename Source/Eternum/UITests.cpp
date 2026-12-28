@@ -167,15 +167,27 @@ bool FEternumSettingsDuplicates::RunTest(const FString& Parameters)
     AddExpectedError(TEXT("resetting all bindings"),EAutomationExpectedErrorFlags::Contains,2);
     Data=Load({{TEXT("Key.Jump"),TEXT("SpaceBar")},{TEXT("Key.Fire"),TEXT("SpaceBar")},{TEXT("Key.Boost"),TEXT("H")}});
     TestTrue(TEXT("Critical loser without a free default resets everything"),Data==FData());
-    Data=Load({{TEXT("Pad.Fire"),TEXT("Gamepad_FaceButton_Bottom")}});
-    TestTrue(TEXT("Same on the controller"),Data==FData());
+    Data=Load({{TEXT("Pad.Fire"),TEXT("Gamepad_FaceButton_Bottom")},
+        {TEXT("FOV"),TEXT("90")},{TEXT("MouseX"),TEXT("22")},{TEXT("MusicVolume"),TEXT("30")}});
+    FData Expected;
+    Expected.Values[FieldOfView]=90;
+    Expected.Values[MouseX]=22;
+    Expected.Values[MusicVolume]=30;
+    TestTrue(TEXT("Same on the controller, keeping view, sensitivity and audio values"),Data==Expected && Data.bBindingsReset);
 
     Data=Load({{TEXT("Key.Fire"),TEXT("None")},{TEXT("Pad.Jump"),TEXT("None")}});
     TestTrue(TEXT("Critical actions cannot stay unbound"),Data.Binding(EAction::Fire,false)==EKeys::LeftMouseButton &&
         Data.Binding(EAction::Jump,true)==EKeys::Gamepad_FaceButton_Bottom);
 
+    // Boost can have a controller binding but has none here, so there is nothing to hand back to Fire.
+    Data=Load({{TEXT("Pad.Boost"),TEXT("None")}});
+    FString Reason;
     TestFalse(TEXT("Capture cannot strip a critical action"),
-        Data.Bind(EAction::Inspect,true,EKeys::Gamepad_RightTrigger));
+        Data.Bind(EAction::Boost,true,EKeys::Gamepad_RightTrigger,&Reason));
+    TestTrue(TEXT("Refusal names the action and changes nothing"),Reason.StartsWith(TEXT("Fire needs a key")) &&
+        Data.Binding(EAction::Fire,true)==EKeys::Gamepad_RightTrigger && !Data.Binding(EAction::Boost,true).IsValid());
+    TestFalse(TEXT("Wheel capture is refused"),Data.Bind(EAction::Jump,false,EKeys::MouseScrollUp,&Reason));
+    TestTrue(TEXT("Wheel refusal says why"),Reason.StartsWith(TEXT("Mouse wheel is reserved")));
     return true;
 }
 

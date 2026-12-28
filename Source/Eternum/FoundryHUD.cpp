@@ -42,7 +42,8 @@ void UpdateOperations(AFoundry* E,APlayerController* PC,float Delta){
  if(Menu&&Menu->IsOpen()){Nav.Action=-1;Nav.Root=false;return;}
  Cursor(PC,E->State->Menu);
  if(!Home){Nav.Root=false;return;}
- if(!Nav.Root){Nav.Start=E->GetWorld()->GetTimeSeconds();Nav.Root=true;}
+ if(!Nav.Root){Nav.Start=E->GetWorld()->GetTimeSeconds();Nav.Root=true;
+  if(PilotSettings::ConsumeBindingReset())E->Notice=TEXT("Bindings reset to defaults. Check Settings.");}
  const auto Tap=[&](FKey Key){return PC->WasInputKeyJustPressed(Key);};
  const bool OK=Tap(EKeys::Enter)||Tap(EKeys::Gamepad_FaceButton_Bottom);
  int32 PX=0,PY=0;PC->GetViewportSize(PX,PY);

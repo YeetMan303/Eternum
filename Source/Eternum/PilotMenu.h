@@ -41,7 +41,9 @@ public:
     void ShowModal(APlayerController* PC,FMenuModal Modal);
     void Back();
     void Resolve(bool bConfirmed);
-    void Notify(const FString& Message);
+    void Notify(const FString& Message,double Seconds=3);
+    // Offers a key to the waiting capture. A refused key keeps the capture open and says why.
+    void TryBind(const FKey& Key);
     FString Notification() const;
 
     // Settings editing. Nothing is written until ApplySettings.

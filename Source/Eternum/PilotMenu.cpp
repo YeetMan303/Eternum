@@ -38,6 +38,13 @@ namespace PilotMenuInput
             if(!Event.GetCursorDelta().IsNearlyZero())Use(false);
             return false;
         }
+        virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication& SlateApp,const FPointerEvent& Event,const FPointerEvent* Gesture) override
+        {
+            UPilotMenu* Menu=Owner.Get();
+            if(!Menu || Menu->Capture<0 || Event.GetWheelDelta()==0)return false;
+            Menu->TryBind(Event.GetWheelDelta()>0?EKeys::MouseScrollUp:EKeys::MouseScrollDown);
+            return true;
+        }
         virtual bool HandleMouseButtonDownEvent(FSlateApplication& SlateApp,const FPointerEvent& Event) override
         {
             Use(false);
@@ -110,6 +117,8 @@ void UPilotMenu::Open(APlayerController* PC,FName Screen)
     }
     Capture=-1;
     Stack.Open(Screen);
+    if(Screen==TEXT("Settings") && PilotSettings::ConsumeBindingReset())
+        Notify(TEXT("Bindings reset to defaults. Apply to keep them."),8);
     Sync();
 }
 
@@ -146,10 +155,22 @@ void UPilotMenu::Resolve(bool bConfirmed)
     Sync();
 }
 
-void UPilotMenu::Notify(const FString& Message)
+void UPilotMenu::Notify(const FString& Message,double Seconds)
 {
     Toast=Message;
-    ToastUntil=FPlatformTime::Seconds()+3;
+    ToastUntil=FPlatformTime::Seconds()+Seconds;
+}
+
+void UPilotMenu::TryBind(const FKey& Key)
+{
+    if(Capture<0)return;
+    FString Reason;
+    if(Edit.Draft.Bind(PilotSettings::EAction(Capture),bCapturePad,Key,&Reason))
+    {
+        Capture=-1;
+        Notify(FString());
+    }
+    else Notify(Reason+(bCapturePad?TEXT(". START cancels."):TEXT(". ESC or B cancels.")),6);
 }
 
 FString UPilotMenu::Notification() const

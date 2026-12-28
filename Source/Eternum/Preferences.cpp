@@ -156,14 +156,22 @@ namespace PilotSettings
         return bPad?Pads[int32(Value)]:Keys[int32(Value)];
     }
 
-    bool FData::Bind(EAction Value,bool bPad,const FKey& Key)
+    bool FData::Bind(EAction Value,bool bPad,const FKey& Key,FString* Reason)
     {
-        if(!IsBindable(Key,bPad) || (bPad && !HasPadBinding(Value)))return false;
+        auto Refuse=[Reason](const FString& Message){if(Reason)*Reason=Message;return false;};
+        if(Key==EKeys::MouseScrollUp || Key==EKeys::MouseScrollDown)return Refuse(TEXT("Mouse wheel is reserved for weapon switching"));
+        if(Key==EKeys::NumPadOne || Key==EKeys::NumPadTwo)return Refuse(TEXT("Number pad 1 and 2 are reserved for weapon slots"));
+        if(Key==EKeys::Escape || Key==EKeys::Gamepad_Special_Right)return Refuse(TEXT("That button is reserved for the menu"));
+        if(Key.IsValid() && Key.IsGamepadKey()!=bPad)
+            return Refuse(bPad?TEXT("Use a controller button"):TEXT("Use a keyboard key or mouse button"));
+        if(!IsBindable(Key,bPad) || (bPad && !HasPadBinding(Value)))return Refuse(TEXT("That input cannot be bound here"));
         FKey* List=bPad?Pads:Keys;
         const FKey Previous=List[int32(Value)];
         // With nothing to hand back, taking a critical action's key would leave it unbound.
         for(int32 i=0;i<ActionCount;i++)
-            if(i!=int32(Value) && List[i]==Key && !Previous.IsValid() && IsCritical(EAction(i)))return false;
+            if(i!=int32(Value) && List[i]==Key && !Previous.IsValid() && IsCritical(EAction(i)))
+                return Refuse(FString::Printf(TEXT("%s needs a key; choose a different one"),
+                    *FName::NameToDisplayString(Action(i).Name,false)));
         for(int32 i=0;i<ActionCount;i++)if(i!=int32(Value) && List[i]==Key)List[i]=Previous;
         List[int32(Value)]=Key;
         return true;
@@ -191,6 +199,7 @@ namespace PilotSettings
         {
             UE_LOG(LogTemp,Warning,TEXT("Eternum bindings: saved set would leave a critical action unbound, resetting all bindings to defaults"));
             for(int32 i=0;i<ActionCount;i++){Keys[i]=Action(i).Key;Pads[i]=Action(i).Pad;}
+            bBindingsReset=true;
         }
     }
 
@@ -231,6 +240,15 @@ namespace PilotSettings
     }
 
     void Reload(){bLoaded=false;Active();}
+
+    bool ConsumeBindingReset()
+    {
+        // The file keeps the old entries until the next Apply, so later loads reset again.
+        static bool bTold=false;
+        if(bTold || !Active().bBindingsReset)return false;
+        bTold=true;
+        return true;
+    }
 
     void Commit(const FData& Data)
     {

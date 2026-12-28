@@ -393,7 +393,7 @@ FReply SPilotMenu::OnPreviewMouseButtonDown(const FGeometry& Geometry,const FPoi
 {
     UPilotMenu* Menu=Owner.Get();
     if(!Menu || Menu->Capture<0 || Menu->bCapturePad)return FReply::Unhandled();
-    if(Menu->Edit.Draft.Bind(PilotSettings::EAction(Menu->Capture),false,Event.GetEffectingButton()))Menu->Capture=-1;
+    Menu->TryBind(Event.GetEffectingButton());
     return FReply::Handled();
 }
 
@@ -408,7 +408,7 @@ FReply SPilotMenu::OnKeyDown(const FGeometry& Geometry,const FKeyEvent& Event)
     {
         // B also leaves a keyboard capture, so a controller player is never stuck in it.
         if(Key==EKeys::Escape || Key==EKeys::Gamepad_Special_Right || (!Menu->bCapturePad && Key==EKeys::Gamepad_FaceButton_Right))Menu->Capture=-1;
-        else if(!Event.IsRepeat() && Menu->Edit.Draft.Bind(PilotSettings::EAction(Menu->Capture),Menu->bCapturePad,Key))Menu->Capture=-1;
+        else if(!Event.IsRepeat())Menu->TryBind(Key);
         return FReply::Handled();
     }
     const bool Up=Key==EKeys::Up||Key==EKeys::W||Key==EKeys::Gamepad_DPad_Up||Key==EKeys::Gamepad_LeftStick_Up;

@@ -41,8 +41,12 @@ namespace PilotSettings
 
         FData();
         const FKey& Binding(EAction Action,bool bPad) const;
+        // Set by Load when the saved bindings had to be replaced with the defaults.
+        bool bBindingsReset=false;
+
         // Assigns a key; an action that already owned it receives the previous key.
-        bool Bind(EAction Action,bool bPad,const FKey& Key);
+        // On refusal, Reason receives a message for the player.
+        bool Bind(EAction Action,bool bPad,const FKey& Key,FString* Reason=nullptr);
         // Missing or invalid entries keep their defaults. Older schemas are migrated.
         void Load(const TMap<FString,FString>& Store);
         void Save(TMap<FString,FString>& Store) const;
@@ -91,6 +95,8 @@ namespace PilotSettings
     FData& Active();
     void Reload();
     void Commit(const FData& Data);
+    // True once per run if loading reset the bindings, so the player can be told.
+    bool ConsumeBindingReset();
 }
 
 void ApplyPreferences(AVanguard* Unit);
