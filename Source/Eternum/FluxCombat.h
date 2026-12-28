@@ -94,7 +94,8 @@ public:
     // Server only. Takes ammo from, or exchanges the equipped weapon with, a nearby drop.
     bool CollectDrop();
     // Server only. Leaves the equipped weapon in the arena with its ammunition.
-    void DropCarried();
+    // False means the ammunition could not be stored, so it must not be overwritten.
+    bool DropCarried();
     bool DropInReach() const;
     FString WeaponLabel() const;
     FString OtherLabel() const;
@@ -149,7 +150,8 @@ private:
     void ReplaceEquipped(int32 Id);
     void Equip(int32 Id, int32 Clip, int32 Stock);
     bool CanExchange() const;
-    void DrawNew(int32 Id, int32 Clip, int32 Stock);
+    bool DrawNew(int32 Id, int32 Clip, int32 Stock);
+    bool CanReach(const class AFluxDrop& Drop) const;
     void UpdateAim();
     float DrawEnd=-100;
     uint32 Sequence = 0, Accepted = 0;

@@ -155,11 +155,12 @@ float AVanguard::TakeDamage(float D,const FDamageEvent& E,AController* By,AActor
  if(Killer&&Killer->Team!=Victim->Team&&D>0)Assisting.Add(Killer,HurtAt);
  if(Result.bShieldBroke&&Combat)Combat->OnShieldBroken.Broadcast();
  if(Result.bKilled){
-  // Both go out before the actor is destroyed.
   if(Combat){Combat->DropCarried();Combat->Eliminated();}
   G->HandleElimination(this,Victim,Killer);
   if(Controller)Controller->UnPossess();
-  Destroy();
+  // Destroying now could close the actor channel before clients get Eliminated().
+  SetLifeSpan(1.f);
+  ForceNetUpdate();
  }
  return D;
 }

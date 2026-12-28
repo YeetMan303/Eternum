@@ -74,6 +74,40 @@ namespace Flux
         K.MaxSpread=R.MaxSpread; K.FalloffSlope=R.FalloffSlope; K.MinScale=R.MinDamageScale;
     }
 
+    void ReadFloat(const TCHAR* Group,const TCHAR* Key,float& Value,float Min,float Max)
+    {
+        float V;
+        if (GConfig->GetFloat(Group,Key,V,GGameIni) && FMath::IsFinite(V))
+            Value=FMath::Clamp(V,Min,Max);
+    }
+
+    // One weapon: its table row if there is one, then ini keys, then sanity limits.
+    void LoadSpec(FSpec& K,int32 Index,const UDataTable* Table)
+    {
+        if (Table)
+            if (const FFluxWeaponRow* Row=Table->FindRow<FFluxWeaponRow>(
+                FName(*FString::Printf(TEXT("Weapon%d"),Index)),TEXT("Flux"),false))
+                Apply(K,*Row);
+        const FString Group=FString::Printf(TEXT("Eternum.Weapon%d"),Index);
+        auto Read=[&](const TCHAR* Key,float& Value,float Min,float Max){ ReadFloat(*Group,Key,Value,Min,Max); };
+        Read(TEXT("Damage"),K.Damage,1,1000);
+        Read(TEXT("Cycle"),K.Cycle,.04f,8);
+        Read(TEXT("Reload"),K.Reload,.05f,12);
+        if (K.Range>0) Read(TEXT("Range"),K.Range,100,40000);
+        if (K.Speed>0) Read(TEXT("Speed"),K.Speed,200,15000);
+        Read(TEXT("Recoil"),K.Kick,0,3);
+        Read(TEXT("Friction"),K.Friction,0,.3f);
+        int32 N;
+        if (GConfig->GetInt(*Group,TEXT("Capacity"),N,GGameIni)) K.Capacity=N;
+        if (GConfig->GetInt(*Group,TEXT("Stock"),N,GGameIni)) K.Stock=N;
+        // Table rows are not trusted to be sane either.
+        K.Capacity=FMath::Clamp(K.Capacity,1,500);
+        K.Stock=FMath::Clamp(K.Stock,0,5000);
+        K.Burst=FMath::Clamp(K.Burst,1,10);
+        K.Pellets=FMath::Clamp(K.Pellets,1,32);
+        K.Cycle=FMath::Max3(K.Cycle,.04f,K.Burst>1 ? BurstGap*K.Burst : 0.f);
+    }
+
     void ReadBalance()
     {
         // Called on the game thread before the first player starts.
@@ -85,12 +119,6 @@ namespace Flux
         FString Path;
         if (GConfig->GetString(Shared,TEXT("WeaponTable"),Path,GGameIni) && !Path.IsEmpty())
             Table=LoadObject<UDataTable>(nullptr,*Path,nullptr,LOAD_NoWarn|LOAD_Quiet);
-        auto ReadFloat=[](const TCHAR* Group,const TCHAR* Key,float& Value,float Min,float Max)
-        {
-            float V;
-            if (GConfig->GetFloat(Group,Key,V,GGameIni) && FMath::IsFinite(V))
-                Value=FMath::Clamp(V,Min,Max);
-        };
         ReadFloat(Shared,TEXT("MeleeDamage"),MeleeDamage,0,1000);
         ReadFloat(Shared,TEXT("BackDamage"),BackDamage,0,1000);
         ReadFloat(Shared,TEXT("MeleeRange"),MeleeRange,50,400);
@@ -104,32 +132,7 @@ namespace Flux
         ReadFloat(Shared,TEXT("PickupRange"),PickupRange,50,500);
         ReadFloat(Shared,TEXT("SpreadRecovery"),SpreadRecovery,0,60);
         ReadFloat(TEXT("Eternum.Weapon0"),TEXT("BurstGap"),BurstGap,.02f,.3f);
-        for (int32 i=0;i<int32(UE_ARRAY_COUNT(Kit));++i)
-        {
-            FSpec& K=Kit[i];
-            if (Table)
-                if (const FFluxWeaponRow* Row=Table->FindRow<FFluxWeaponRow>(
-                    FName(*FString::Printf(TEXT("Weapon%d"),i)),TEXT("Flux"),false))
-                    Apply(K,*Row);
-            const FString Group=FString::Printf(TEXT("Eternum.Weapon%d"),i);
-            auto Read=[&](const TCHAR* Key,float& Value,float Min,float Max){ ReadFloat(*Group,Key,Value,Min,Max); };
-            Read(TEXT("Damage"),K.Damage,1,1000);
-            Read(TEXT("Cycle"),K.Cycle,.04f,8);
-            Read(TEXT("Reload"),K.Reload,.05f,12);
-            if (K.Range>0) Read(TEXT("Range"),K.Range,100,40000);
-            if (K.Speed>0) Read(TEXT("Speed"),K.Speed,200,15000);
-            Read(TEXT("Recoil"),K.Kick,0,3);
-            Read(TEXT("Friction"),K.Friction,0,.3f);
-            int32 N;
-            if (GConfig->GetInt(*Group,TEXT("Capacity"),N,GGameIni)) K.Capacity=N;
-            if (GConfig->GetInt(*Group,TEXT("Stock"),N,GGameIni)) K.Stock=N;
-            // Table rows are not trusted to be sane either.
-            K.Capacity=FMath::Clamp(K.Capacity,1,500);
-            K.Stock=FMath::Clamp(K.Stock,0,5000);
-            K.Burst=FMath::Clamp(K.Burst,1,10);
-            K.Pellets=FMath::Clamp(K.Pellets,1,32);
-            K.Cycle=FMath::Max3(K.Cycle,.04f,K.Burst>1 ? BurstGap*K.Burst : 0.f);
-        }
+        for (int32 i=0;i<int32(UE_ARRAY_COUNT(Kit));++i) LoadSpec(Kit[i],i,Table);
         GConfig->GetInt(Shared,TEXT("Grenades"),MaxGrenades,GGameIni);
         MaxGrenades=FMath::Clamp(MaxGrenades,0,8);
     }
@@ -273,7 +276,7 @@ float UFluxCombat::StickFriction() const
     for (TActorIterator<AVanguard> It(GetWorld());It;++It)
     {
         const ARoster* Other=It->GetPlayerState<ARoster>();
-        if (!Other || Other->Team==Self->Team || It->HP<=0) continue;
+        if (!Other || Other->Team==Self->Team || It->HP<=0 || It->IsHidden()) continue;
         const FVector Target=It->GetActorLocation()+FVector(0,0,26);
         const FVector Offset=Target-Eye;
         const double Along=Offset|Aim;
@@ -347,9 +350,10 @@ bool UFluxCombat::CanExchange() const
 }
 
 // The weapon being replaced stays in the arena, so no ammunition is lost.
-void UFluxCombat::DrawNew(int32 Id,int32 Clip,int32 Stock)
+bool UFluxCombat::DrawNew(int32 Id,int32 Clip,int32 Stock)
 {
-    DropCarried();
+    // Nothing changes unless the old weapon is safely stored first.
+    if (!DropCarried()) return false;
     Queued=255;
     Equip(Id,Clip,Stock);
     OnRep_WeaponId();
@@ -358,6 +362,7 @@ void UFluxCombat::DrawNew(int32 Id,int32 Clip,int32 Stock)
     PredictedReady=DrawEnd=Ready=GetWorld()->GetTimeSeconds()+.24f;
     GetOwner()->ForceNetUpdate();
     Gesture(Flux::Switch);
+    return true;
 }
 
 bool UFluxCombat::Pickup(int32 Id)
@@ -379,24 +384,26 @@ bool UFluxCombat::Pickup(int32 Id)
         Value=Max;
         return true;
     }
-    if (!CanExchange()) return false;
-    DrawNew(Id,K.Capacity,K.Stock);
-    return true;
+    return CanExchange() && DrawNew(Id,K.Capacity,K.Stock);
 }
 
-void UFluxCombat::DropCarried()
+bool UFluxCombat::DropCarried()
 {
     AVanguard* Pawn=Cast<AVanguard>(GetOwner());
-    if (!Pawn || !Pawn->HasAuthority() || Ammo+Reserve<=0) return;
+    if (!Pawn || !Pawn->HasAuthority()) return false;
+    // An empty weapon holds nothing which could be lost.
+    if (Ammo+Reserve<=0) return true;
     FVector Point=Pawn->GetActorLocation();
-    // Weapons which fall out of the arena are gone.
-    if (Point.Z<-800) return;
+    // A drop down here could never be recovered.
+    if (Point.Z<-800) return false;
     FHitResult Floor;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(FluxDrop),false,Pawn);
     if (GetWorld()->LineTraceSingleByChannel(Floor,Point,Point-FVector(0,0,600),ECC_Visibility,Query))
         Point=Floor.Location+FVector(0,0,12);
-    AFluxDrop* Drop=GetWorld()->SpawnActor<AFluxDrop>(Point,FRotator(0,Pawn->GetActorRotation().Yaw,90));
-    if (!Drop) return;
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AFluxDrop* Drop=GetWorld()->SpawnActor<AFluxDrop>(Point,FRotator(0,Pawn->GetActorRotation().Yaw,90),Params);
+    if (!Drop) return false;
     Drop->WeaponId=WeaponId;
     Drop->Ammo=Ammo;
     Drop->Reserve=Reserve;
@@ -404,15 +411,26 @@ void UFluxCombat::DropCarried()
     if (Pawn->Arsenal.IsValidIndex(Family)) Drop->Look=Pawn->Arsenal[Family];
     Drop->OnRep_Look();
     Drop->SetLifeSpan(Flux::DropLifetime);
+    return true;
+}
+
+// Range and line of sight, shared by the pickup prompt and the server.
+bool UFluxCombat::CanReach(const AFluxDrop& Drop) const
+{
+    const FVector Here=GetOwner()->GetActorLocation();
+    if (Drop.IsActorBeingDestroyed() || Drop.WeaponId<0 || Drop.WeaponId>10 ||
+        FVector::Dist(Here,Drop.GetActorLocation())>Flux::PickupRange) return false;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(FluxPickup),false,GetOwner());
+    return !GetWorld()->LineTraceTestByChannel(Here,Drop.GetActorLocation(),ECC_Visibility,Query);
 }
 
 bool UFluxCombat::DropInReach() const
 {
     for (TActorIterator<AFluxDrop> It(GetWorld());It;++It)
     {
-        if (FVector::Dist(GetOwner()->GetActorLocation(),It->GetActorLocation())>Flux::PickupRange) continue;
+        if (!CanReach(**It)) continue;
         const int32 Id=It->WeaponId;
-        if ((Id!=WeaponId && Id!=OtherId) || Id<0 || Id>10) return true;
+        if (Id!=WeaponId && Id!=OtherId) return true;
         // A carried weapon is only worth a prompt while there is room for its ammunition.
         const Flux::FSpec& K=Flux::Kit[Id];
         if (K.Stock ? (Id==WeaponId ? Reserve : OtherReserve)<K.Stock : (Id==WeaponId ? Ammo : OtherAmmo)<K.Capacity)
@@ -430,11 +448,8 @@ bool UFluxCombat::CollectDrop()
     for (TActorIterator<AFluxDrop> It(GetWorld());It;++It)
     {
         AFluxDrop* Drop=*It;
+        if (!CanReach(*Drop)) continue;
         const double Distance=FVector::Dist(Here,Drop->GetActorLocation());
-        if (Drop->IsActorBeingDestroyed() || Distance>Flux::PickupRange ||
-            Drop->WeaponId<0 || Drop->WeaponId>10) continue;
-        FCollisionQueryParams Query(SCENE_QUERY_STAT(FluxPickup),false,GetOwner());
-        if (GetWorld()->LineTraceTestByChannel(Here,Drop->GetActorLocation(),ECC_Visibility,Query)) continue;
         const int32 Id=Drop->WeaponId;
         if (Id==WeaponId || Id==OtherId)
         {
@@ -454,12 +469,23 @@ bool UFluxCombat::CollectDrop()
     }
     if (!Nearest || !CanExchange()) return false;
     const int32 Id=Nearest->WeaponId, Clip=Nearest->Ammo, Stock=Nearest->Reserve;
+    // The incoming weapon stays in the arena unless the exchange succeeds.
+    if (!DrawNew(Id,Clip,Stock)) return false;
     Nearest->Destroy();
-    DrawNew(Id,Clip,Stock);
     return true;
 }
 
-void UFluxCombat::Eliminated_Implementation() { OnEliminated.Broadcast(); }
+// Runs everywhere. The body lingers briefly so this arrives before the actor is
+// destroyed, but it must already look and collide as if it were gone.
+void UFluxCombat::Eliminated_Implementation()
+{
+    ACharacter* Pawn=CastChecked<ACharacter>(GetOwner());
+    Pawn->SetActorHiddenInGame(true);
+    Pawn->SetActorEnableCollision(false);
+    Pawn->GetCharacterMovement()->StopMovementImmediately();
+    Pawn->GetCharacterMovement()->DisableMovement();
+    OnEliminated.Broadcast();
+}
 
 AFluxDrop::AFluxDrop()
 {
@@ -1065,6 +1091,38 @@ bool FEternumWeaponTable::RunTest(const FString& Parameters)
         const FFluxWeaponRow* Row=Table->FindRow<FFluxWeaponRow>(FName(*FString::Printf(TEXT("Weapon%d"),i)),TEXT("Test"));
         if (!TestNotNull(TEXT("Row"),Row)) continue;
         TestTrue(TEXT("Playable row"),Row->Capacity>0 && Row->Cycle>0 && Row->Damage>0 && Row->Pellets>0 && Row->Burst>0);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumBalanceLoad, "Eternum.Combat.BalanceLoad",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumBalanceLoad::RunTest(const FString& Parameters)
+{
+    UDataTable* Table=NewObject<UDataTable>();
+    Table->RowStruct=FFluxWeaponRow::StaticStruct();
+    FFluxWeaponRow Row;
+    Row.Capacity=9999; Row.Stock=77; Row.Damage=33; Row.Recoil=1.5f; Row.MinDamageScale=.4f;
+    Row.Burst=50; Row.Cycle=.01f;
+    Table->AddRow(TEXT("Weapon0"),Row);
+
+    // Copies, so the live balance is untouched.
+    Flux::FSpec Loaded=Flux::Kit[0];
+    Flux::LoadSpec(Loaded,0,Table);
+    TestEqual(TEXT("Row maps stock"),Loaded.Stock,77);
+    TestEqual(TEXT("Row maps damage"),Loaded.Damage,33.f);
+    TestEqual(TEXT("Row maps recoil"),Loaded.Kick,1.5f);
+    TestEqual(TEXT("Row maps damage floor"),Loaded.MinScale,.4f);
+    TestEqual(TEXT("Capacity limited"),Loaded.Capacity,500);
+    TestEqual(TEXT("Burst limited"),Loaded.Burst,10);
+    TestEqual(TEXT("Cycle fits the burst"),Loaded.Cycle,Flux::BurstGap*10,.001f);
+
+    for (const UDataTable* Missing : {static_cast<const UDataTable*>(nullptr),static_cast<const UDataTable*>(Table)})
+    {
+        Flux::FSpec Kept=Flux::Kit[1];
+        Flux::LoadSpec(Kept,1,Missing);
+        TestTrue(TEXT("No table or no row keeps the current values"),Kept.Capacity==Flux::Kit[1].Capacity &&
+            Kept.Stock==Flux::Kit[1].Stock && Kept.Damage==Flux::Kit[1].Damage && Kept.Cycle==Flux::Kit[1].Cycle);
     }
     return true;
 }

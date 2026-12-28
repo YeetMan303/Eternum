@@ -246,7 +246,7 @@ void AVisor::DrawHUD()
         }
         for (TActorIterator<AVanguard> It(GetWorld());It;++It)
         {
-            if (*It==Pawn) continue;
+            if (*It==Pawn || It->IsHidden()) continue;
             const ARoster* FriendState=It->GetPlayerState<ARoster>();
             if (!FriendState || FriendState->Team!=Self->Team) continue;
             FVector2D Pixel;
@@ -484,7 +484,7 @@ void AVisor::DrawHUD()
         const FRotator Heading(0,PlayerOwner->GetControlRotation().Yaw,0);
         for(TActorIterator<AVanguard> It(GetWorld());It;++It)
         {
-            if (*It==Pawn || It->HP<=0) continue;
+            if (*It==Pawn || It->HP<=0 || It->IsHidden()) continue;
             const auto* Pilot=It->GetPlayerState<ARoster>();
             if (!Pilot) continue;
             const bool Ally=Pilot->Team==Self->Team;
