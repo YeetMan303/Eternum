@@ -51,7 +51,7 @@ void RunTrial(AVanguard* Unit, float Delta)
     ARoster* Self=Unit->GetPlayerState<ARoster>();
     // A swept collision may resolve before the next frame observes IsDiving.
     if (Direct && (Run.Phase==EStep::Released || Run.Phase==EStep::Dive)
-        && Self && Self->Kills==Run.InitialKills+1 && !Run.Victim.IsValid())
+        && Self && Self->Kills==Run.InitialKills+1 && (!Run.Victim.IsValid() || Run.Victim->HP<=0))
     {
         UE_LOG(LogTemp,Display,TEXT("DirectTrial PASS full-charge direct impact eliminated 200 shield + 100 HP, credited kill"));
         UE_LOG(LogTemp,Display,TEXT("FluxTrial PASS jump hold aim release direct kill"));
@@ -364,7 +364,7 @@ void RunRange(AVanguard* Unit,float D)
     }
     if (R.Fired==3)
     {
-        const bool Kill=!Target && Self->Kills==R.Kills+1 && Gun->LastKillTime>0 &&
+        const bool Kill=(!Target || Target->HP<=0) && Self->Kills==R.Kills+1 && Gun->LastKillTime>0 &&
             Gun->LastBreakTime>0 && Gun->LastHeadTime>=Gun->LastBreakTime;
         R.Passed &= Kill && Gun->Ammo==27 && Gun->ConfirmedHits==9;
         UE_LOG(LogTemp,Display,TEXT("RangeTrial head kill=%d hits=%d magazine=%d break=%.3f head=%.3f"),

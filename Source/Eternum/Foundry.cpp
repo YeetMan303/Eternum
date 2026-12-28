@@ -293,7 +293,7 @@ void AFoundry::Tick(float D){
   if(Sample>3){
    Sample=0;int Teams[2]={};int Alive=0;
    for(APlayerState* Entry:State->PlayerArray)if(auto* R=Cast<ARoster>(Entry))if(R->Team==0||R->Team==1)Teams[R->Team]++;
-   for(TActorIterator<AVanguard> I(GetWorld());I;++I)Alive++;
+   for(TActorIterator<AVanguard> I(GetWorld());I;++I)if(I->HP>0)Alive++;
    UE_LOG(LogTemp,Display,TEXT("Eternum QA mode %d teams %d/%d alive %d score %d/%d live %d"),int(GetNetMode()),Teams[0],Teams[1],Alive,State->Red,State->Blue,int(State->Live()));
   }
  }

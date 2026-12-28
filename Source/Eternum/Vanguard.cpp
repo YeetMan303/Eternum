@@ -154,7 +154,6 @@ float AVanguard::TakeDamage(float D,const FDamageEvent& E,AController* By,AActor
  D=Result.Dealt; Shield=Result.Shield; HP=Result.Health;
  if(Result.bShieldBroke&&Combat)Combat->OnShieldBroken.Broadcast();
  if(Result.bKilled){
-  // Both go out before the actor is destroyed.
   if(Combat){Combat->DropCarried();Combat->Eliminated();}
   Victim->Deaths++;
   Victim->ReturnAt=HurtAt+G->RespawnDelay;
@@ -167,7 +166,9 @@ float AVanguard::TakeDamage(float D,const FDamageEvent& E,AController* By,AActor
   S->Feed=(Killer?Killer->GetPlayerName():FString(TEXT("NEXUS")))+TEXT("   /   ")+Victim->GetPlayerName();
   UE_LOG(LogTemp,Display,TEXT("Eternum elimination %s score %d-%d"),*S->Feed,S->Red,S->Blue);
   if(Controller)Controller->UnPossess();
-  Destroy();
+  // Destroying now could close the actor channel before clients get Eliminated().
+  SetLifeSpan(1.f);
+  ForceNetUpdate();
  }
  return D;
 }
