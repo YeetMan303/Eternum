@@ -6,7 +6,7 @@ Double-click **Play Eternum.cmd**. It prefers Releases/Windows/Eternum.exe and f
 
 ## Armory
 
-Select chest and helmet separately. Vanguard, Strider, Bastion and Helios fit all four helmets. Choose a stripe color and place a mark on the left chest, right chest or wrist. L opens the 5 by 5 logo grid. Click cells or move with the arrows and toggle with Space. R clears the grid. Press Enter to return, then Enter to save your full style. Escape discards the panel changes. Q and E rotate the preview, Space zooms and T previews the other team. Preview team does not change team assignment. Style and settings are stored locally in GameUserSettings.ini and appearance is sent to the match server on spawn.
+Warrior is the standard suit for both teams and bots. Its body and helmet have independent slots, each with one active choice. Choose a knee accent color and place a mark on the left chest, right chest or wrist. L opens the 5 by 5 logo grid. Click cells or move with the arrows and toggle with Space. R clears the grid. Press Enter to return, then Enter to save your full style. Escape discards the panel changes. Q and E rotate the preview, Space zooms and T previews the other team. Preview team does not change team assignment. Style and settings are stored locally in GameUserSettings.ini and appearance is sent to the match server on spawn.
 
 ## Settings and menus
 

@@ -51,8 +51,16 @@ void AVanguard::ApplyArmor()
             Part->SetMaterial(i,FinishesLocal[Index]);
         }
     };
-    Body->HideBoneByName(TEXT("head"),PBO_None); Helmet->SetUsingAbsoluteScale(true); Helmet->SetWorldScale3D(FVector(1));
-    Skin(Helmet,Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Helmet,HeadStyle))));
+    const bool Imported=AssembleWarrior();
+    if(Imported){
+        auto* KneeTint=UMaterialInstanceDynamic::Create(Alloy,this);
+        KneeTint->SetVectorParameterValue(TEXT("Color"),Accent*.48f);
+        KneeTint->SetScalarParameterValue(TEXT("Glow"),.08f);
+        for(int32 I:{21,22})WarriorPieces[I]->SetMaterial(0,KneeTint);
+    }
+    Helmet->SetVisibility(!Imported || HeadStyle!=0);
+    if(!Imported)Body->HideBoneByName(TEXT("head"),PBO_None); Helmet->SetUsingAbsoluteScale(true); Helmet->SetWorldScale3D(FVector(1));
+    if(!Imported || HeadStyle!=0)Skin(Helmet,Geometry(HeadStyle?UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Helmet,HeadStyle)):TEXT("Sentinel")));
     auto NewPlate=[this](bool View){
         auto* C=NewObject<UStaticMeshComponent>(this);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -86,7 +94,8 @@ void AVanguard::ApplyArmor()
         if(!C->IsRegistered())C->RegisterComponent();
     };
     const FVector Chest=Bind(TEXT("spine_05")).GetLocation()-FVector(0,0,4);
-    Fit(ArmorParts[0],Geometry(UTF8_TO_TCHAR(EternumAppearance::OptionId(EternumAppearance::Chest,ArmorStyle))),TEXT("spine_05"),Chest,Facing);
+    if(!Imported){
+    Fit(ArmorParts[0],Geometry(TEXT("CarbineVest")),TEXT("spine_05"),Chest,Facing);
     auto* Shoulder=Geometry(ArmorStyle==3?TEXT("HeliosShoulder"):TEXT("CarbinePauldron"));
     auto* Knee=Geometry(ArmorStyle==3?TEXT("HeliosKnee"):TEXT("CarbineKnee"));
     for(int32 i=0;i<2;i++){
@@ -101,6 +110,7 @@ void AVanguard::ApplyArmor()
         auto Frame=[](FVector Axis){return FRotationMatrix::MakeFromZX(Axis.GetSafeNormal(), FVector(0,1,0)).Rotator();};
         Fit(ArmorParts[6+i],Geometry(TEXT("Greave")),Leg,FMath::Lerp(K,Foot,.54),Frame(K-Foot),float((K-Foot).Size()/44.));
         Fit(ArmorParts[8+i],Geometry(TEXT("Gauntlet")),Lower,FMath::Lerp(Elbow,WristPoint,.51),Frame(Elbow-WristPoint),float((Elbow-WristPoint).Size()/26.));
+    }
     }
     const bool Wrist=BadgeLocation==2;
     // Extra world components participate in the armory's visibility pass.

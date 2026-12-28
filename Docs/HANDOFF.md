@@ -2,6 +2,10 @@
 
 ETERNUM is an original 4v4 arena FPS prototype built in Unreal Engine 5.9 for Windows. Read README.md and TESTS.md first. Game-Brief.txt and Foundry-Brief.txt capture the original ambitions. Treat them as design input and verify implementation against the source. Preserve the existing original character and arena direction.
 
+## Integrated systems
+
+The character-appearance, combat-core, team-slayer and ui-framework branches are integrated. See Character.md for the Warrior default, helmet slot, rig fitting and tests. Run Automation RunTests Eternum in Unreal after changing the shared pawn or match lifecycle.
+
 ## Open and build
 
 Install Git LFS before cloning and run git lfs pull if assets did not download. Install Unreal Engine 5.9 and a supported Windows C++ toolchain. Open Eternum.uproject or build the EternumEditor target. The launcher scripts assume the default Engine path, and Package.cmd uses an E-drive archive path. Adjust those paths on another machine. Installed Unreal binaries, cooked builds, caches, session logs and personal saves stay out of source control.

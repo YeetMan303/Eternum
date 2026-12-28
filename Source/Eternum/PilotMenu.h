@@ -60,7 +60,7 @@ public:
     FString Glyph(EMenuVerb Verb) const;
     TMulticastDelegate<void(EPilotDevice)> OnDeviceChanged;
 
-    FMenuStack Stack;
+    FEternumMenuStack Stack;
     FMenuModals Modals;
     PilotSettings::FEdit Edit;
     // Index of the action waiting for a new key, or -1.

@@ -33,7 +33,7 @@ constexpr TCHAR AppearanceSection[]=TEXT("Eternum.Appearance");
 constexpr TCHAR CatalogSection[]=TEXT("Eternum.Appearance.Catalog");
 constexpr const TCHAR* SlotNames[]={TEXT("Chest"),TEXT("Helmet"),TEXT("Accent"),TEXT("Emblem"),TEXT("Location")};
 
-EternumAppearance::FPolicy ReadCatalogPolicy(const TCHAR* CatalogFile){
+EternumAppearance::FPolicy ReadCatalogPolicy(const FString& CatalogFile){
  auto Policy=EternumAppearance::DefaultPolicy();
  for(int Slot=0;Slot<EternumAppearance::SlotCount;Slot++){
   const FString Prefix=SlotNames[Slot];
@@ -77,7 +77,7 @@ int SelectActiveOption(int Slot,int Current,int Direction,const EternumAppearanc
  return Resolved;
 }
 
-void WriteAppearance(const EternumAppearance::FAppearance& Appearance,const TCHAR* SettingsFile){
+void WriteAppearance(const EternumAppearance::FAppearance& Appearance,const FString& SettingsFile){
  GConfig->SetInt(AppearanceSection,TEXT("Version"),EternumAppearance::SaveVersion,SettingsFile);
  for(int Slot=0;Slot<EternumAppearance::SlotCount;Slot++)
   GConfig->SetInt(AppearanceSection,SlotNames[Slot],Appearance.Values[Slot],SettingsFile);
@@ -85,20 +85,21 @@ void WriteAppearance(const EternumAppearance::FAppearance& Appearance,const TCHA
  GConfig->Flush(false,SettingsFile);
 }
 void WriteAppearance(const EternumAppearance::FAppearance& Appearance){WriteAppearance(Appearance,GGameUserSettingsIni);}
-bool SaveArmoryAppearance(EternumAppearance::FAppearance& Appearance,const EternumAppearance::FPolicy& Policy,const TCHAR* SettingsFile){
+bool SaveArmoryAppearance(EternumAppearance::FAppearance& Appearance,const EternumAppearance::FPolicy& Policy,const FString& SettingsFile){
  const bool Repaired=EternumAppearance::Normalize(Appearance,Policy);
  WriteAppearance(Appearance,SettingsFile);
  return Repaired;
 }
 bool SaveArmoryAppearance(EternumAppearance::FAppearance& Appearance){return SaveArmoryAppearance(Appearance,ReadCatalogPolicy(),GGameUserSettingsIni);}
 
-EternumAppearance::FAppearance ReadAppearance(const TCHAR* SettingsFile,const TCHAR* CatalogFile){
+EternumAppearance::FAppearance ReadAppearance(const FString& SettingsFile,const FString& CatalogFile){
  auto Policy=ReadCatalogPolicy(CatalogFile);
  EternumAppearance::FAppearance Appearance;
  int Version=0;
  GConfig->GetInt(AppearanceSection,TEXT("Version"),Version,SettingsFile);
  if(Version>EternumAppearance::SaveVersion){
   UE_LOG(LogTemp,Warning,TEXT("Appearance save version %d is newer than supported version %d; catalog defaults applied without overwriting the save."),Version,EternumAppearance::SaveVersion);
+  for(int Slot=0;Slot<EternumAppearance::SlotCount;++Slot)Appearance.Values[Slot]=Policy.Default[Slot];
   EternumAppearance::Normalize(Appearance,Policy);
   return Appearance;
  }
@@ -217,7 +218,7 @@ bool FEternumCharacterConfigMigration::RunTest(const FString& Parameters){
  const FString Future=Root/TEXT("CharacterMigrationFuture.ini");
  const FString Catalog=Root/TEXT("CharacterCatalog.ini");
  IFileManager::Get().MakeDirectory(*Root,true);
- for(const FString& File:{Settings,Invalid,Partial,Future,Catalog})IFileManager::Get().Delete(*File);
+ for(const FString& File:{Settings,Invalid,Partial,Future,Catalog})GConfig->Add(File,FConfigFile());
  GConfig->SetInt(TEXT("Eternum.Armory"),TEXT("Style"),111,*Settings);
  GConfig->SetInt(TEXT("Eternum.Armory"),TEXT("Logo"),42,*Settings);
  GConfig->Flush(false,*Settings);
@@ -254,7 +255,7 @@ bool FEternumCharacterConfigMigration::RunTest(const FString& Parameters){
  TestEqual(TEXT("Future save version is rejected without migration"),EternumAppearance::Encode(ReadAppearance(*Future,*Catalog)),EternumAppearance::Encode(FutureDefault));
  int FutureVersion=0;GConfig->GetInt(AppearanceSection,TEXT("Version"),FutureVersion,*Future);
  TestEqual(TEXT("Future save version remains untouched"),FutureVersion,EternumAppearance::SaveVersion+1);
- for(const FString& File:{Settings,Invalid,Partial,Future,Catalog})IFileManager::Get().Delete(*File);
+ for(const FString& File:{Settings,Invalid,Partial,Future,Catalog}){GConfig->UnloadFile(File);IFileManager::Get().Delete(*File);}
  return true;
 }
 #endif
@@ -344,9 +345,9 @@ bool AFoundry::SuitInput(APlayerController* PC,float D){
  if(Trial){
   static int Phase=0;
   if(Phase==0&&T>3){FScreenshotRequest::RequestScreenshot(false);Phase++;}
-  if(Phase==1&&T>4){Choices[0]=2;Choices[1]=1;Choices[2]=1;Choices[3]=4;Choices[4]=1;CloseUp=true;ShowSuit();Phase++;}
+  if(Phase==1&&T>4){PreviewTeam=0;Choices[2]=1;Choices[3]=4;Choices[4]=1;CloseUp=true;ShowSuit();Phase++;}
   if(Phase==2&&T>6){FScreenshotRequest::RequestScreenshot(false);Phase++;}
-  if(Phase==3&&T>7){Choices[0]=1;Choices[1]=2;Choices[2]=3;Choices[3]=3;Choices[4]=2;ShowSuit();Phase++;}
+  if(Phase==3&&T>7){PreviewTeam=1;Choices[2]=3;Choices[3]=3;Choices[4]=2;ShowSuit();Phase++;}
   if(Phase==4&&T>8){FScreenshotRequest::RequestScreenshot(false);Phase++;}
   if(T>9)FPlatformMisc::RequestExit(false);
  }

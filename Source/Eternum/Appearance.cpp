@@ -5,9 +5,9 @@ namespace EternumAppearance
 namespace
 {
 constexpr FOption Chests[] = {
-    {"CarbineVest", true, true}, {"Strider", true, true}, {"Bastion", true, true}, {"Helios", true, true}};
+    {"Warrior", true, true}, {"Strider", true, true}, {"Bastion", true, true}, {"Helios", true, true}};
 constexpr FOption Helmets[] = {
-    {"Sentinel", true, true}, {"Talon", true, true}, {"Cipher", true, true}, {"Apex", true, true}};
+    {"Warrior", true, true}, {"Talon", true, true}, {"Cipher", true, true}, {"Apex", true, true}};
 constexpr FOption Accents[] = {
     {"Cyan", true, false}, {"Orange", true, false}, {"White", true, false}, {"Violet", true, false}, {"Green", true, false}, {"Red", true, false}};
 constexpr FOption Emblems[] = {

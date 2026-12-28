@@ -110,7 +110,7 @@ void UPilotMenu::Open(APlayerController* PC,FName Screen)
 {
     if(PC)Controller=PC;
     if(Screen==TEXT("Settings") && !Stack.Entries.ContainsByPredicate(
-        [](const FMenuStack::FEntry& Entry){return Entry.Screen==TEXT("Settings");}))
+        [](const FEternumMenuStack::FEntry& Entry){return Entry.Screen==TEXT("Settings");}))
     {
         PilotSettings::Reload();
         Edit.Begin(PilotSettings::Active(),ReadGraphics());

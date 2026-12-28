@@ -81,7 +81,7 @@ void AVisor::DrawHUD()
 
     auto Arc=[&](float Radius,float StartDeg,float SpanDeg,FLinearColor C,float Thickness,int32 Segments)
     {
-        FVector2D Last;
+        FVector2D Last(0,0);
         for (int i=0;i<=Segments;++i)
         {
             const float A=FMath::DegreesToRadians(StartDeg+SpanDeg*i/Segments);
@@ -401,7 +401,7 @@ void AVisor::DrawHUD()
                     UV/=S;
                     return UV.X>-W && UV.X<2*W && UV.Y>-H && UV.Y<2*H;
                 };
-                FVector2D Prev;
+                FVector2D Prev(0,0);
                 bool PrevValid=false;
                 for (int i=0;i<=96;++i)
                 {

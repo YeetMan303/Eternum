@@ -3,11 +3,11 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumMenuStack, "Eternum.UI.Stack",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumMenuStackTest, "Eternum.UI.Stack",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-bool FEternumMenuStack::RunTest(const FString& Parameters)
+bool FEternumMenuStackTest::RunTest(const FString& Parameters)
 {
-    FMenuStack Stack;
+    FEternumMenuStack Stack;
     Stack.Open(TEXT("Settings"));
     Stack.SetFocus(7);
     Stack.Open(TEXT("Bindings"));

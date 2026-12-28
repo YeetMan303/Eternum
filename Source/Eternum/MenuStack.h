@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 
 // Menu navigation and modal state, free of Slate so it can be tested on its own.
-struct FMenuStack
+struct FEternumMenuStack
 {
     struct FEntry
     {

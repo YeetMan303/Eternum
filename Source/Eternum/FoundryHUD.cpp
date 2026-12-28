@@ -247,14 +247,14 @@ bool AFoundry::Draw(AVisor* H, class UCanvas* Surface)
         D.Text(TEXT("E T E R N U M    /    PERSONALIZATION"),Left,Top+12,.98f,D.Cyan);
         D.Text(TEXT("ARMORY"),Left,Top+57,2.6f,D.White);
         D.Rect(Left,Top+90,360,1,D.Gray);
-        static const TCHAR* const Names[]={TEXT("Chest armor"),TEXT("Helmet"),TEXT("Stripe color"),TEXT("Emblem"),TEXT("Emblem position")};
-        const FLinearColor Colors[]={D.Cyan,D.Gold,D.White,{.55f,.1f,1.f},{.4f,1,.07f},{1,.04f,.06f}};
+        static const TCHAR* const SlotLabels[]={TEXT("Chest armor"),TEXT("Helmet"),TEXT("Knee accent"),TEXT("Emblem"),TEXT("Emblem position")};
+        const FLinearColor SlotColors[]={D.Cyan,D.Gold,D.White,{.55f,.1f,1.f},{.4f,1,.07f},{1,.04f,.06f}};
         if(Drawing){
             D.Text(TEXT("CUSTOM EMBLEM"),Left+180,Top+109,1.28f,D.Cyan,.5f);
             for(int i=0;i<25;i++){
                 float X0=Left+40+56*(i%5),Y0=Top+136+56*(i/5);
                 D.Rect(X0,Y0,53,53,i==Cell?D.White:D.Gray.CopyWithNewOpacity(.26f));
-                D.Rect(X0+2,Y0+2,49,49,(Pattern&(1<<i))?Colors[Choices[2]]:D.Ink);
+                D.Rect(X0+2,Y0+2,49,49,(Pattern&(1<<i))?SlotColors[Choices[2]]:D.Ink);
             }
             D.Text(TEXT("Click a cell or use arrows and Space"),Left+180,Top+454,1.08f,D.White,.5f);
             D.Text(TEXT("R    Clear   /   Save from the Armory"),Left+180,Top+487,1,D.Gray,.5f);
@@ -266,11 +266,11 @@ bool AFoundry::Draw(AVisor* H, class UCanvas* Surface)
             float Y=Top+111+j*68;
             D.Rect(Left,Y,360,58,j==Row?FLinearColor(.028f,.15f,.22f,.94f):FLinearColor(.012f,.04f,.065f,.91f));
             D.Rect(Left,Y,3,58,j==Row?D.Cyan:D.Gray.CopyWithNewOpacity(.25f));
-            D.Text(Names[j],Left+17,Y+29,1.02f,D.Gray);
+            D.Text(SlotLabels[j],Left+17,Y+29,1.02f,D.Gray);
             const FString CatalogLabel=FString::Printf(TEXT("%s  [%d]"),*AppearanceOptionLabel(j,Choices[j]),AppearanceActiveOptionCount(j));
-            D.Text(CatalogLabel,Left+328,Y+29,1.1f,j==2?Colors[Choices[2]]:D.White,1);
+            D.Text(CatalogLabel,Left+328,Y+29,1.1f,j==2?SlotColors[Choices[2]]:D.White,1);
             if(j==Row){D.Text(TEXT("<"),Left+174,Y+29,1.3f,D.Cyan);D.Text(TEXT(">"),Left+340,Y+29,1.3f,D.Cyan);}
-            if(j==2)for(int k=0;k<6;k++)D.Rect(Left+19+k*20,Y+44,16,k==Choices[2]?6:3,Colors[k]);
+            if(j==2)for(int k=0;k<6;k++)D.Rect(Left+19+k*20,Y+44,16,k==Choices[2]?6:3,SlotColors[k]);
         }
         D.Text(TEXT("W / S    SELECT      A / D    CHANGE"),Left,Top+473,1,D.Gray);
         D.Text(TEXT("Q/E   Turn     SPACE   Zoom      L   Edit logo"),Left,Top+510,1,D.Cyan);

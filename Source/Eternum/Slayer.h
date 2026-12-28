@@ -134,8 +134,8 @@ class AVanguard : public ACharacter {
  GENERATED_BODY()
 public:
  AVanguard(const FObjectInitializer& O);
- int32 ArmorStyle=3, HeadStyle=3, AccentStyle=0, BadgeStyle=1, BadgeLocation=0;
- UPROPERTY(ReplicatedUsing=OnSuit) int32 SuitCode=111;
+ int32 ArmorStyle=0, HeadStyle=0, AccentStyle=0, BadgeStyle=1, BadgeLocation=0;
+ UPROPERTY(ReplicatedUsing=OnSuit) int32 SuitCode=96;
  UFUNCTION() void OnSuit();
  void LoadSuit();
  UFUNCTION(Server,Reliable) void ServerSuit(int32 Code,int32 Pattern);
@@ -153,6 +153,15 @@ public:
  UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ArmorParts;
  UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> WristPixels;
  UPROPERTY() TObjectPtr<UStaticMeshComponent> WristMark;
+ UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Warrior;
+ UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> WarriorPieces;
+ TArray<int32> DriverIndices;
+ TArray<FQuat> BindCorrections;
+ TArray<FVector> WarriorBindScales;
+ int32 WarriorBlue=-1;
+ double WarriorScale=1;
+ bool AssembleWarrior();
+ void UpdateWarrior();
  void ApplyArmor();
  UPROPERTY() TObjectPtr<UStaticMeshComponent> Counter;
  UPROPERTY() TObjectPtr<class UTextRenderComponent> Digits;
