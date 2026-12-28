@@ -1,4 +1,6 @@
 #include "Slayer.h"
+#include "Preferences.h"
+#include "PilotMenu.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -215,38 +217,58 @@ void AVanguard::SetupPlayerInputComponent(UInputComponent* Input)
 void AVanguard::Controls(float D,APlayerController* PC)
 {
     if (!PC->PlayerInput) return;
-    auto Down = [&](FKey Key) { return PC->IsInputKeyDown(Key); };
-    auto Tap = [&](FKey Key) { return PC->WasInputKeyJustPressed(Key); };
-    auto Up = [&](FKey Key) { return PC->WasInputKeyJustReleased(Key); };
+    if (const UPilotMenu* Menu = UPilotMenu::Get(this); Menu && Menu->IsOpen()) return;
+    using PilotSettings::EAction;
+    const PilotSettings::FData& Prefs = PilotSettings::Active();
+    // Each action is its keyboard/mouse key or its controller button, both rebindable.
+    auto Any = [&](EAction Action, auto&& Test)
+    {
+        const FKey& Key = Prefs.Binding(Action,false);
+        const FKey& Pad = Prefs.Binding(Action,true);
+        return (Key.IsValid() && Test(Key)) || (Pad.IsValid() && Test(Pad));
+    };
+    auto Down = [&](EAction Action) { return Any(Action,[&](const FKey& K) { return PC->IsInputKeyDown(K); }); };
+    auto Tap = [&](EAction Action) { return Any(Action,[&](const FKey& K) { return PC->WasInputKeyJustPressed(K); }); };
+    auto Up = [&](EAction Action) { return Any(Action,[&](const FKey& K) { return PC->WasInputKeyJustReleased(K); }); };
+    auto Extra = [&](FKey Key) { return PC->WasInputKeyJustPressed(Key); };
     auto Stick = [&](FKey Key)
     {
         const float Value = PC->PlayerInput->GetRawKeyValue(Key);
-        const float Zone = FMath::Clamp(DeadZone,0.f,.95f);
+        const bool bMove = Key == EKeys::Gamepad_LeftX || Key == EKeys::Gamepad_LeftY;
+        const float Zone = FMath::Clamp(bMove ? Prefs.Values[PilotSettings::MoveDeadZone]*.01f : DeadZone,0.f,.95f);
         return FMath::Sign(Value) * FMath::Max(0.f,FMath::Abs(Value)-Zone)/(1-Zone);
     };
     auto* Move = CastChecked<UFluxMovement>(GetCharacterMovement());
-    Zoom = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger);
+    Zoom = Down(EAction::Zoom);
     Move->SetZoom(Zoom);
-    Move->SetSprint(Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick));
+    Move->SetSprint(Down(EAction::Sprint));
     // Raw values avoid applying Engine.ini sensitivity and dead zones a second time.
     const float X=PC->PlayerInput->GetRawKeyValue(EKeys::MouseX);
     const float Y=PC->PlayerInput->GetRawKeyValue(EKeys::MouseY);
     const float Rate = Zoom ? (Combat->WeaponId==3?.29f:.66f) : 1.f;
     const float PadRate=PadSpeed*((FMath::Abs(Stick(EKeys::Gamepad_RightX))+FMath::Abs(Stick(EKeys::Gamepad_RightY)))>0?Combat->StickFriction():1.f);
+    // Aim acceleration ramps the turn rate up over half a second at full stick deflection.
+    // shortcut: one ramp timer for the single local player, make it a member for split screen.
+    static float Ramp = 0.f;
+    const bool bFullStick = FVector2D(Stick(EKeys::Gamepad_RightX),Stick(EKeys::Gamepad_RightY)).Size() > .9;
+    Ramp = bFullStick ? FMath::Min(1.f,Ramp+D*2.f) : 0.f;
+    const float Accel = 1.f + Ramp*Prefs.Values[PilotSettings::AimAccel]*.01f;
+    const float Invert = Prefs.Values[PilotSettings::InvertY] ? -1.f : 1.f;
+    const float PadPitchRate = PadRate*Prefs.Values[PilotSettings::PadY]/FMath::Max(1.f,PadSpeed);
     FRotator View = PC->GetControlRotation();
-    View.Yaw += Rate * (X * MouseX + Stick(EKeys::Gamepad_RightX) * PadRate * D);
+    View.Yaw += Rate * (X * MouseX + Stick(EKeys::Gamepad_RightX) * PadRate * Accel * D);
     // UE 5.9 SceneViewport negates gamepad right Y only. Mouse up is already positive.
     View.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Pitch) +
-        Rate * (Y * MouseY - Stick(EKeys::Gamepad_RightY) * PadRate * D), -87.,87.);
+        Invert * Rate * (Y * MouseY - Stick(EKeys::Gamepad_RightY) * PadPitchRate * Accel * D), -87.,87.);
     PC->SetControlRotation(View);
     const FVector Forward = FRotator(0,View.Yaw,0).Vector();
-    AddMovementInput(Forward, Down(EKeys::W)-Down(EKeys::S)+Stick(EKeys::Gamepad_LeftY));
+    AddMovementInput(Forward, Down(EAction::MoveForward)-Down(EAction::MoveBack)+Stick(EKeys::Gamepad_LeftY));
     AddMovementInput(FVector::CrossProduct(FVector::UpVector,Forward),
-        Down(EKeys::D)-Down(EKeys::A)+Stick(EKeys::Gamepad_LeftX));
+        Down(EAction::MoveRight)-Down(EAction::MoveLeft)+Stick(EKeys::Gamepad_LeftX));
 
-    if (Tap(EKeys::LeftControl) || Tap(EKeys::Gamepad_FaceButton_Right)) { Crouch(); Move->Slide(); }
-    if (Up(EKeys::LeftControl) || Up(EKeys::Gamepad_FaceButton_Right)) UnCrouch();
-    if (Tap(EKeys::SpaceBar) || Tap(EKeys::Gamepad_FaceButton_Bottom))
+    if (Tap(EAction::Crouch)) { Crouch(); Move->Slide(); }
+    if (Up(EAction::Crouch)) UnCrouch();
+    if (Tap(EAction::Jump))
     {
         if (Move->IsFalling()) Move->Clamber();
         else
@@ -255,16 +277,16 @@ void AVanguard::Controls(float D,APlayerController* PC)
             Jump();
         }
     }
-    if (Up(EKeys::SpaceBar) || Up(EKeys::Gamepad_FaceButton_Bottom)) StopJumping();
-    if (Tap(EKeys::Q) || Tap(EKeys::Gamepad_RightShoulder)) {
+    if (Up(EAction::Jump)) StopJumping();
+    if (Tap(EAction::Boost)) {
         AirHold=-1;HoverIntent=false;Move->CancelPound();
         if(Move->BoostRemaining()<=0)SignalAudio::Play(this,SignalAudio::Boost);
         Move->Boost();
     }
-    if (Tap(EKeys::C) || Tap(EKeys::Gamepad_DPad_Right)) Move->Charge();
-    const bool SlamKey=Down(EKeys::Z)||Down(EKeys::Gamepad_DPad_Down);
-    const bool MeleeDown=Down(EKeys::V)||Down(EKeys::Gamepad_RightThumbstick);
-    if(Tap(EKeys::V)||Tap(EKeys::Gamepad_RightThumbstick)||Tap(EKeys::Z)||Tap(EKeys::Gamepad_DPad_Down)){
+    if (Tap(EAction::Charge)) Move->Charge();
+    const bool SlamKey=Down(EAction::Slam);
+    const bool MeleeDown=Down(EAction::Melee);
+    if(Tap(EAction::Melee)||Tap(EAction::Slam)){
         if(Move->CanPound()||bPressedJump)AirHold=0;
         else if(!SlamKey)Combat->Melee();
     }
@@ -281,17 +303,16 @@ void AVanguard::Controls(float D,APlayerController* PC)
             HoverIntent=false;AirHold=-1;
         }
     }
-    if (Tap(EKeys::LeftMouseButton) || Tap(EKeys::Gamepad_RightTrigger)) Combat->StartFire();
-    if (Up(EKeys::LeftMouseButton) || Up(EKeys::Gamepad_RightTrigger)) Combat->StopFire();
-    if (Tap(EKeys::R) || Tap(EKeys::Gamepad_FaceButton_Left)) Combat->Reload();
-    if (Tap(EKeys::One) || Tap(EKeys::NumPadOne)) Combat->SelectSlot(1);
-    else if (Tap(EKeys::Two) || Tap(EKeys::NumPadTwo)) Combat->SelectSlot(2);
-    else if (Tap(EKeys::MouseScrollUp) || Tap(EKeys::MouseScrollDown) ||
-        Tap(EKeys::F) || Tap(EKeys::Gamepad_FaceButton_Top)) Combat->Swap();
-    if (Tap(EKeys::G) || Tap(EKeys::Gamepad_LeftShoulder)) Combat->Grenade();
-    if (Tap(EKeys::T) || Tap(EKeys::Gamepad_DPad_Left)) Combat->Sticky();
-    if (Tap(EKeys::E) || Tap(EKeys::Gamepad_DPad_Up)) Collect();
-    if (Tap(EKeys::I)) Inspect=1;
+    if (Tap(EAction::Fire)) Combat->StartFire();
+    if (Up(EAction::Fire)) Combat->StopFire();
+    if (Tap(EAction::Reload)) Combat->Reload();
+    if (Tap(EAction::Slot1) || Extra(EKeys::NumPadOne)) Combat->SelectSlot(1);
+    else if (Tap(EAction::Slot2) || Extra(EKeys::NumPadTwo)) Combat->SelectSlot(2);
+    else if (Extra(EKeys::MouseScrollUp) || Extra(EKeys::MouseScrollDown) || Tap(EAction::Swap)) Combat->Swap();
+    if (Tap(EAction::Grenade)) Combat->Grenade();
+    if (Tap(EAction::Sticky)) Combat->Sticky();
+    if (Tap(EAction::Use)) Collect();
+    if (Tap(EAction::Inspect)) Inspect=1;
 }
 
 ASimPilot::ASimPilot()

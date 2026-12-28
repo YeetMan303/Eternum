@@ -1,4 +1,5 @@
 #include "SignalAudio.h"
+#include "Preferences.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -276,8 +277,9 @@ void Play(AActor* Source, ECue Cue, int Style)
     Wave->Duration = float(PCM.Num())/Rate;
     Wave->QueueAudio(reinterpret_cast<uint8*>(PCM.GetData()),PCM.Num()*sizeof(int16));
 
-    const float Gain = Cue==Pulse ? V.Gain : Cue==Blast ? .54f : Cue==Impact ? .34f :
-        Cue==Fracture ? .38f : Cue==Recharge ? .26f : Cue==Boost ? .33f : .24f;
+    const float Effects = PilotSettings::Active().Values[PilotSettings::EffectsVolume]*.01f;
+    const float Gain = Effects * (Cue==Pulse ? V.Gain : Cue==Blast ? .54f : Cue==Impact ? .34f :
+        Cue==Fracture ? .38f : Cue==Recharge ? .26f : Cue==Boost ? .33f : .24f);
     static FRandomStream Variation(4141);
     const float Pitch = (Cue==Impact || Cue==Recharge || Cue==Fracture) ? 1.f : Variation.FRandRange(.966f,1.037f);
     UAudioComponent* Voice = nullptr;

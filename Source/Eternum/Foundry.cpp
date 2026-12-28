@@ -1,4 +1,5 @@
 #include "Foundry.h"
+#include "PilotMenu.h"
 #include "Theater.h"
 #include "Nexus.h"
 #include "Slayer.h"
@@ -197,6 +198,10 @@ void AFoundry::Input(APlayerController* P,float D){
   if(OperationChoice()==3||OperationChoice()==4){
    bool Saved=OperationChoice()==4;
    if(Saved&&(!Load(TEXT("1"))||!(Notice=Validate()).IsEmpty()))return;
+   if(UPilotMenu* Menu=UPilotMenu::Get(this)){
+    FMenuModal Loading;Loading.Kind=EMenuModal::Loading;Loading.Title=TEXT("Starting session");Loading.Body=TEXT("Loading the arena...");
+    Menu->ShowModal(P,MoveTemp(Loading));
+   }
    UGameplayStatics::OpenLevel(this,FName(TEXT("/Engine/Maps/Entry")),true,Saved?TEXT("listen?Custom=1"):TEXT("listen"));
   }
   return;

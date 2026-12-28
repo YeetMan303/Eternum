@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 
 #include "Preferences.h"
+#include "PilotMenu.h"
 namespace Operations {
 static const int Order[]={1,5,6,2,3,4,7,8};
 struct FNavigation {
@@ -20,7 +21,7 @@ struct FNavigation {
  int Focus=0,Hover=-1,Action=0;
  float Active[8]={1},Start=0;
  FVector2D Pointer=FVector2D(-1,-1);
- bool Cursor=false,Confirm=false,Root=false;
+ bool Cursor=false,Root=false;
 };
 static FNavigation Nav;
 static void Cursor(APlayerController* PC,bool Enabled){
@@ -36,10 +37,13 @@ void UpdateOperations(AFoundry* E,APlayerController* PC,float Delta){
  if(Nav.Owner.Get()!=E){Nav=FNavigation{};Nav.Owner=E;}
  Nav.Action=0;
  const bool Home=E->State->Menu && !E->Model;
+ UPilotMenu* Menu=UPilotMenu::Get(E);
+ // While a menu screen or dialog is up it owns all input and the input mode.
+ if(Menu&&Menu->IsOpen()){Nav.Action=-1;Nav.Root=false;return;}
  Cursor(PC,E->State->Menu);
- if(!Home){Nav.Root=false;Nav.Confirm=false;return;}
- if(PreferencesTick(E,PC,Delta,false)){Nav.Action=-1;Nav.Root=false;return;}
- if(!Nav.Root){Nav.Start=E->GetWorld()->GetTimeSeconds();Nav.Root=true;}
+ if(!Home){Nav.Root=false;return;}
+ if(!Nav.Root){Nav.Start=E->GetWorld()->GetTimeSeconds();Nav.Root=true;
+  if(PilotSettings::ConsumeBindingReset())E->Notice=TEXT("Bindings reset to defaults. Check Settings.");}
  const auto Tap=[&](FKey Key){return PC->WasInputKeyJustPressed(Key);};
  const bool OK=Tap(EKeys::Enter)||Tap(EKeys::Gamepad_FaceButton_Bottom);
  int32 PX=0,PY=0;PC->GetViewportSize(PX,PY);
@@ -47,13 +51,6 @@ void UpdateOperations(AFoundry* E,APlayerController* PC,float Delta){
  float X=0,Y=0; bool Pointer=PC->GetMousePosition(X,Y); X/=K;Y/=K;
  float Left=PX/K*.054f,Top=PY/K*.5f-303;
  const bool Click=Tap(EKeys::LeftMouseButton);
- if(Nav.Confirm){
-  Nav.Action=-1;
-  bool Yes=Click&&FMath::Abs(Y-PY/K*.5f-39)<23&&FMath::Abs(X-PX/K*.5f+96)<90;
-  if(OK||Yes)PC->ConsoleCommand(TEXT("quit"));
-  if(Tap(EKeys::Escape)||Tap(EKeys::Gamepad_FaceButton_Right)||Click)Nav.Confirm=false;
-  return;
- }
  Nav.Hover=-1;
  if(Pointer && X>=Left && X<=Left+381){
   for(int i=0;i<6;i++)if(FMath::Abs(Y-(Top+185+i*60))<27)Nav.Hover=i;
@@ -61,15 +58,23 @@ void UpdateOperations(AFoundry* E,APlayerController* PC,float Delta){
  }
  if(Nav.Hover>=0&&(Click||!Nav.Pointer.Equals(FVector2D(X,Y),.4)))Nav.Focus=Nav.Hover;
  Nav.Pointer=FVector2D(X,Y);
- if(Tap(EKeys::Down)||Tap(EKeys::S)||Tap(EKeys::MouseScrollDown)||Tap(EKeys::Gamepad_DPad_Down))Nav.Focus=(Nav.Focus+1)%8;
- if(Tap(EKeys::Up)||Tap(EKeys::W)||Tap(EKeys::MouseScrollUp)||Tap(EKeys::Gamepad_DPad_Up))Nav.Focus=(Nav.Focus+7)%8;
- if(Nav.Focus>=6&&(Tap(EKeys::Left)||Tap(EKeys::Right)||Tap(EKeys::Gamepad_DPad_Left)||Tap(EKeys::Gamepad_DPad_Right)))Nav.Focus=13-Nav.Focus;
+ if(Tap(EKeys::Down)||Tap(EKeys::S)||Tap(EKeys::MouseScrollDown)||Tap(EKeys::Gamepad_DPad_Down)||Tap(EKeys::Gamepad_LeftStick_Down))Nav.Focus=(Nav.Focus+1)%8;
+ if(Tap(EKeys::Up)||Tap(EKeys::W)||Tap(EKeys::MouseScrollUp)||Tap(EKeys::Gamepad_DPad_Up)||Tap(EKeys::Gamepad_LeftStick_Up))Nav.Focus=(Nav.Focus+7)%8;
+ if(Nav.Focus>=6&&(Tap(EKeys::Left)||Tap(EKeys::Right)||Tap(EKeys::Gamepad_DPad_Left)||Tap(EKeys::Gamepad_DPad_Right)||Tap(EKeys::Gamepad_LeftStick_Left)||Tap(EKeys::Gamepad_LeftStick_Right)))Nav.Focus=13-Nav.Focus;
  for(int i=0;i<8;i++)Nav.Active[i]=FMath::Lerp(Nav.Active[i],Nav.Focus==i?1.f:0.f,1-FMath::Exp(-19.f*Delta));
  if(OK||(Click&&Nav.Hover>=0))Nav.Action=Order[Nav.Focus];
  const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
  for(int i=0;i<7;i++)if(Tap(Keys[i]))Nav.Action=i+1;
- if(Nav.Action==7){PreferencesTick(E,PC,Delta,true);Nav.Action=-1;Nav.Root=false;}
- if(Nav.Action==8){Nav.Confirm=true;Nav.Action=-1;}
+ if(Nav.Action==7){if(Menu)Menu->Open(PC,TEXT("Settings"));E->Notice.Empty();Nav.Action=-1;Nav.Root=false;}
+ if(Nav.Action==8){
+  if(Menu){
+   FMenuModal Exit;Exit.Title=TEXT("Exit Eternum?");Exit.Body=TEXT("Return to the desktop.");
+   TWeakObjectPtr<APlayerController> Player=PC;
+   Exit.OnConfirm=[Player](){if(Player.IsValid())Player->ConsoleCommand(TEXT("quit"));};
+   Menu->ShowModal(PC,MoveTemp(Exit));
+  }
+  Nav.Action=-1;
+ }
  if(Nav.Action>0&&Nav.Action<=6)E->Notice.Empty();
  if(Nav.Action>0&&Nav.Action<=4)Cursor(PC,false);
 }
@@ -204,20 +209,11 @@ namespace Foundry
             Text(TEXT("AEGIS BASIN     /     NEXUS"),R-364,V+496,.9f,Blue);
             Text(Titles[Nav.Focus],R-364,V+528,1.9f,White);
             Text(Info[Nav.Focus],R-364,V+562,1.05f,Gray);
-            Text(TEXT("UP / DOWN    Navigate         ENTER    Select"),U,V+625,.95f,Soft);
+            const UPilotMenu* Pilot=UPilotMenu::Get(HUD);
+            if(Pilot)Text(FString::Printf(TEXT("%s    Navigate         %s    Select"),*Pilot->Glyph(EMenuVerb::Navigate),*Pilot->Glyph(EMenuVerb::Confirm)),U,V+625,.95f,Soft);
             if(!Note.IsEmpty()){
                 Rect(R-406,V+404,406,45,Ink);
                 Text(Note.Left(56),R-203,V+426,.95f,Gold,.5f);
-            }
-            if(Nav.Confirm){
-                Rect(0,0,W,H,Deep.CopyWithNewOpacity(.76f));
-                Rect(W/2-224,H/2-86,448,172,Ink);
-                Rect(W/2-224,H/2-86,448,2,Cyan);
-                Text(TEXT("Exit Eternum?"),W/2,H/2-36,2,White,.5f);
-                for(int j:{-1,1}){
-                    Rect(W/2+j*96-90,H/2+16,180,46,FLinearColor(.03f,.14f,.22f));
-                    Text(j<0?TEXT("ENTER     EXIT"):TEXT("ESC     CANCEL"),W/2+j*96,H/2+39,1.1f,Cyan,.5f);
-                }
             }
 #if !UE_BUILD_SHIPPING
             if(FParse::Param(FCommandLine::Get(),TEXT("MenuTrial"))){
@@ -239,7 +235,6 @@ bool DrawFoundry(AVisor* H, class UCanvas* Surface)
 
 bool AFoundry::Draw(AVisor* H, class UCanvas* Surface)
 {
-    if(State && DrawPreferences(this,H,Surface))return true;
     if(State && DrawTheater(this,H,Surface))return true;
     if (!State || (!State->Menu && !State->Editing)) return false;
     Foundry::FDisplay D(H);
@@ -383,7 +378,9 @@ void DrawPads(AVisor* H)
     if (!Prompt.IsEmpty())
     {
         D.Rect(D.W*.5f-143,D.H*.5f+83,286,38,D.Ink);
-        D.Text(TEXT("[ E ]    ")+Prompt.ToUpper(),D.W*.5f,D.H*.5f+102,1.16f,D.Cyan,.5f);
+        const UPilotMenu* Pilot=UPilotMenu::Get(H);
+        const FKey& UseKey=PilotSettings::Active().Binding(PilotSettings::EAction::Use,Pilot&&Pilot->GetDevice()==EPilotDevice::Gamepad);
+        D.Text(TEXT("[ ")+UseKey.GetDisplayName(false).ToString()+TEXT(" ]    ")+Prompt.ToUpper(),D.W*.5f,D.H*.5f+102,1.16f,D.Cyan,.5f);
     }
 }
 
