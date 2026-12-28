@@ -686,6 +686,11 @@ void AVisor::DrawHUD()
         if (Ended) Title=Round->Winner==SlayerRules::Draw ? TEXT("DRAW") :
             (Round->Winner==Self->Team ? TEXT("VICTORY") : TEXT("DEFEAT"));
         Label(Title,X,Y-166,1.96f,White);
+        // Results are the frozen snapshot, so anyone who leaves stays listed.
+        TArray<FSlayerLine> Listed;
+        if (Ended) Listed=Round->Results;
+        else for (APlayerState* Entry : Round->PlayerArray)
+            if (const auto* Member=Cast<ARoster>(Entry)) Listed.Add(MakeSlayerLine(*Member));
         for (int t=0;t<2;++t)
         {
             const float U=X-340+t*352;
@@ -695,16 +700,15 @@ void AVisor::DrawHUD()
             Label(TEXT("D"),U+268,Y-93,1,Faint);
             Label(TEXT("A"),U+308,Y-93,1,Faint);
             int Row=0;
-            for (APlayerState* Entry : Round->PlayerArray)
+            for (const FSlayerLine& Score : Listed)
             {
-                ARoster* Member=Cast<ARoster>(Entry);
-                if (!Member || Member->Team!=t || Row>=4) continue;
+                if (Score.Team!=t || Row>=4) continue;
                 const float V=Y-52+Row++*46;
-                Box(U,V-19,328,38,Teams[t].CopyWithNewOpacity(Member==Self ? .29f : .08f));
-                Label(Member->GetPlayerName().Left(19),U+11,V,1.1f,White,0);
-                Label(FString::FromInt(Member->Kills),U+228,V,1.15f,White);
-                Label(FString::FromInt(Member->Deaths),U+268,V,1.15f,Faint);
-                Label(FString::FromInt(Member->Assists),U+308,V,1.15f,Faint);
+                Box(U,V-19,328,38,Teams[t].CopyWithNewOpacity(Score.PlayerId==Self->GetPlayerId() ? .29f : .08f));
+                Label(Score.Name.Left(19),U+11,V,1.1f,White,0);
+                Label(FString::FromInt(Score.Kills),U+228,V,1.15f,White);
+                Label(FString::FromInt(Score.Deaths),U+268,V,1.15f,Faint);
+                Label(FString::FromInt(Score.Assists),U+308,V,1.15f,Faint);
             }
         }
         Label(Ended ? FString::Printf(TEXT("REMATCH IN  %d      BACKSPACE / X  LEAVE"),FMath::Max(0,FMath::CeilToInt(Round->ResetAt-Now))) :

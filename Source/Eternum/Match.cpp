@@ -4,6 +4,8 @@
 #include "FluxCombat.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
@@ -50,17 +52,37 @@ SlayerRules::EPhase ARoundState::Phase() const
     return SlayerRules::PhaseAt(Editing || Menu,GetServerWorldTimeSeconds(),StartAt,EndAt,ResetAt);
 }
 
+// Travelling to the default map with no options lands in the front end. From the server this is a client RPC.
+static void TravelToMenu(APlayerController* PC)
+{
+    PC->ClientTravel(TEXT("/Engine/Maps/Entry"),TRAVEL_Absolute);
+}
+
 void LeaveMatch(APlayerController* PC)
 {
     if (!PC || !PC->IsLocalController()) return;
-    UWorld* World = PC->GetWorld();
-    if (World->GetNetMode() == NM_Standalone)
-    {
-        if (auto* Round = World->GetGameState<ARoundState>()) { Round->Editing = false; Round->Menu = true; }
-        return;
-    }
-    // A listen host leaving ends the session; its clients fall back to their own menu.
-    PC->ClientTravel(TEXT("/Engine/Maps/Entry"),TRAVEL_Absolute);
+    if (auto* Stats = PC->GetPlayerState<ARoster>()) Stats->ServerLeave();
+    // Not joined yet, so the server holds nothing to clean.
+    else TravelToMenu(PC);
+}
+
+void ARoster::ServerLeave_Implementation()
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<ASlayerMode>();
+    auto* PC = Cast<APlayerController>(GetOwner());
+    if (Mode && PC) Mode->Leave(PC);
+}
+
+FSlayerLine MakeSlayerLine(const ARoster& Stats)
+{
+    FSlayerLine Line;
+    Line.Name = Stats.GetPlayerName();
+    Line.PlayerId = Stats.GetPlayerId();
+    Line.Team = Stats.Team;
+    Line.Kills = Stats.Kills;
+    Line.Deaths = Stats.Deaths;
+    Line.Assists = Stats.Assists;
+    return Line;
 }
 
 void ARoundState::PostInitializeComponents()
@@ -105,6 +127,8 @@ void ASlayerMode::PreLogin(const FString& Options,const FString& Address,const F
     Super::PreLogin(Options,Address,UniqueId,ErrorMessage);
     if (ErrorMessage.IsEmpty() && GetNumPlayers() >= SlayerRules::Seats)
         ErrorMessage = TEXT("All eight seats in Nexus are occupied.");
+    if (ErrorMessage.IsEmpty() && bHostClosing)
+        ErrorMessage = TEXT("The host has ended the match.");
 }
 
 // Re-check capacity after map loading. Several clients can pass PreLogin in parallel.
@@ -116,6 +140,11 @@ APlayerController* ASlayerMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
         ErrorMessage = TEXT("All eight seats in Nexus are occupied.");
         return nullptr;
     }
+    if (bHostClosing)
+    {
+        ErrorMessage = TEXT("The host has ended the match.");
+        return nullptr;
+    }
     return Super::Login(NewPlayer,InRemoteRole,Portal,Options,UniqueId,ErrorMessage);
 }
 
@@ -123,7 +152,10 @@ bool ASlayerMode::PlayerCanRestart_Implementation(APlayerController* PC)
 {
     const auto* Stats = PC ? PC->GetPlayerState<ARoster>() : nullptr;
     const auto* Round = GetGameState<ARoundState>();
-    return Stats && SlayerRules::CanRespawn(GetWorld()->GetTimeSeconds(),Stats->ReturnAt,Round && Round->ResetAt > 0) &&
+    // An inactive player in the menu could otherwise click their way back to a pawn.
+    if (bHostClosing || (bPawnsCleared && Round && Round->Menu)) return false;
+    return Stats && !Stats->bLeaving &&
+        SlayerRules::CanRespawn(GetWorld()->GetTimeSeconds(),Stats->ReturnAt,Round && Round->ResetAt > 0) &&
         Super::PlayerCanRestart_Implementation(PC);
 }
 
@@ -131,6 +163,78 @@ static void RetirePilot(ASimPilot* Pilot)
 {
     if (APawn* Body = Pilot->GetPawn()) Body->Destroy();
     Pilot->Destroy();
+}
+
+void ASlayerMode::Leave(APlayerController* PC)
+{
+    auto* Round = GetGameState<ARoundState>();
+    auto* Stats = PC ? PC->GetPlayerState<ARoster>() : nullptr;
+    if (!Round || !Stats || Stats->bLeaving || bHostClosing) return;
+    if (GetNetMode() == NM_Standalone)
+    {
+        CloseMatch();
+        Round->Editing = false;
+        Round->Menu = true;
+        return;
+    }
+    if (PC->IsLocalController())
+    {
+        // Listen host: the match ends for everyone.
+        bHostClosing = true;
+        CloseMatch();
+        for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+            if (APlayerController* Other = It->Get())
+                if (!Other->IsLocalController()) TravelToMenu(Other);
+        // Let the clients' travel go out before the host closes the net driver.
+        GetWorldTimerManager().SetTimer(HostExit,
+            FTimerDelegate::CreateWeakLambda(PC,[PC]() { TravelToMenu(PC); }),.5f,false);
+        return;
+    }
+    Stats->bLeaving = true;
+    if (APawn* Body = PC->GetPawn())
+    {
+        PC->UnPossess();
+        Body->Destroy();
+    }
+    for (TActorIterator<AFluxOrb> Orb(GetWorld()); Orb; ++Orb)
+        if (Orb->Credit.Get() == PC) Orb->Destroy();
+    for (TActorIterator<AFluxDrop> Drop(GetWorld()); Drop; ++Drop)
+        if (Drop->GetOwner() == Stats) Drop->Destroy();
+    SlayerRules::ResetStats(*Stats);
+    Stats->Team = -1;
+    Stats->ForceNetUpdate();
+    TravelToMenu(PC);
+}
+
+void ASlayerMode::CloseMatch()
+{
+    auto* Round = GetGameState<ARoundState>();
+    if (!Round) return;
+    for (TActorIterator<ASimPilot> It(GetWorld()); It; ++It) RetirePilot(*It);
+    for (auto It = GetWorld()->GetControllerIterator(); It; ++It)
+    {
+        AController* C = It->Get();
+        if (APawn* Body = C ? C->GetPawn() : nullptr)
+        {
+            C->UnPossess();
+            Body->Destroy();
+        }
+    }
+    // Bodies still waiting out their death are already unpossessed.
+    for (TActorIterator<AVanguard> It(GetWorld()); It; ++It)
+        if (It->HP <= 0) It->Destroy();
+    ClearMatch();
+    Round->StartAt = Round->EndAt = Round->ResetAt = 0;
+    bPawnsCleared = true;
+}
+
+void ASlayerMode::RestartPlayer(AController* C)
+{
+    if (!C || C->IsPendingKillPending()) return;
+    const auto* Stats = C->GetPlayerState<ARoster>();
+    if (Stats && Stats->bLeaving) return;
+    // FindPlayerStart would turn "no start" into the world origin, so choose here.
+    if (AActor* Start = ChoosePlayerStart(C)) RestartPlayerAtPlayerStart(C,Start);
 }
 
 void ASlayerMode::Assign(AController* C)
@@ -170,7 +274,12 @@ AActor* ASlayerMode::ChoosePlayerStart_Implementation(AController* C)
     UWorld* World = GetWorld();
     const double Now = World->GetTimeSeconds();
     APlayerStart* Best = nullptr;
-    double BestScore = -1.e10;
+    APlayerStart* Crowded = nullptr;
+    double BestScore = -1.e10, CrowdedScore = -1.e10;
+    const UCapsuleComponent* Capsule = GetDefault<AVanguard>()->GetCapsuleComponent();
+    // Slightly short, so resting on the floor does not read as blocked.
+    const FCollisionShape Body = FCollisionShape::MakeCapsule(Capsule->GetUnscaledCapsuleRadius(),
+        Capsule->GetUnscaledCapsuleHalfHeight()-2.f);
     const bool DebugStarts = FParse::Param(FCommandLine::Get(),TEXT("ShowSpawns"));
     for (TActorIterator<APlayerStart> It(World); It; ++It)
     {
@@ -203,12 +312,24 @@ AActor* ASlayerMode::ChoosePlayerStart_Implementation(AController* C)
             Rank -= FMath::Max(0.,8.-(Now-Loss.Value))*FMath::Max(0.,1.-FVector::Dist(Spot,Loss.Key)/1550.)*70;
         if (DebugStarts)
             DrawDebugString(World,Spot,FString::Printf(TEXT("%.1f"),Rank),nullptr,FColor::Yellow,4);
-        if (Rank > BestScore) { BestScore=Rank; Best=*It; }
+        if (World->OverlapBlockingTestByChannel(Spot,FQuat::Identity,ECC_Pawn,Body,
+            FCollisionQueryParams(SCENE_QUERY_STAT(NexusSpawnRoom),false,*It)))
+        {
+            if (Rank > CrowdedScore) { CrowdedScore=Rank; Crowded=*It; }
+        }
+        else if (Rank > BestScore) { BestScore=Rank; Best=*It; }
     }
     if (Best && DebugStarts)
         DrawDebugSphere(World,Best->GetActorLocation(),90,12,FColor::Green,false,4);
     if (Best) return Best;
-    return Super::ChoosePlayerStart_Implementation(C);
+    // Never an untagged or enemy start. A blocked team start lets the engine adjust or refuse, then we retry.
+    if (Now-SpawnWarnedAt > 5)
+    {
+        SpawnWarnedAt = Now;
+        UE_LOG(LogTemp,Warning,TEXT("Eternum spawn: no %s %s start"),
+            Crowded ? TEXT("unblocked") : TEXT("tagged"),*TeamTag.ToString());
+    }
+    return Crowded;
 }
 
 void ASlayerMode::HandleElimination(AVanguard* Unit, ARoster* Victim, ARoster* Killer)
@@ -246,13 +367,7 @@ void ASlayerMode::EndMatch()
     {
         const auto* Stats = Cast<ARoster>(Entry);
         if (!Stats || Stats->Team < 0) continue;
-        FSlayerLine Line;
-        Line.Name = Stats->GetPlayerName();
-        Line.Team = Stats->Team;
-        Line.Kills = Stats->Kills;
-        Line.Deaths = Stats->Deaths;
-        Line.Assists = Stats->Assists;
-        Round->Results.Add(Line);
+        Round->Results.Add(MakeSlayerLine(*Stats));
     }
     Round->Results.Sort([](const FSlayerLine& A,const FSlayerLine& B)
     {
@@ -287,6 +402,7 @@ void ASlayerMode::ResetRound()
     auto* Round = GetGameState<ARoundState>();
     const float Now = GetWorld()->GetTimeSeconds();
     ClearMatch();
+    bPawnsCleared = false;
     Round->ScoreLimit = KillLimit;
     Round->StartAt = Now + FMath::Max(CountdownSeconds,0.f);
     Round->EndAt = Round->StartAt + FMath::Max(RoundSeconds,1.f);
@@ -308,13 +424,18 @@ void ASlayerMode::Tick(float D)
 {
     Super::Tick(D);
     auto* Round = GetGameState<ARoundState>();
-    if (!Round) return;
+    if (!Round || bHostClosing) return;
     const float Now = GetWorld()->GetTimeSeconds();
     if (Round->Menu || Round->Editing || GetNumPlayers() == 0)
     {
         for (TActorIterator<ASimPilot> It(GetWorld()); It; ++It) RetirePilot(*It);
         // Leaving a match: nothing from it may carry into the menu, editor or next session.
-        if (Round->EndAt > 0) ClearMatch();
+        // Escape sets Menu directly, so pawns go here too. The editor keeps its hidden pawn.
+        if (Round->EndAt > 0)
+        {
+            if (Round->Menu) CloseMatch();
+            else ClearMatch();
+        }
         Round->StartAt = Round->EndAt = Round->ResetAt = 0;
         return;
     }

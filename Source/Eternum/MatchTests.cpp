@@ -1,5 +1,9 @@
 #include "SlayerRules.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Slayer.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerStart.h"
 #include "Misc/AutomationTest.h"
 
 // The match rules the server runs, tested without a world.
@@ -134,6 +138,41 @@ bool FEternumRespawn::RunTest(const FString& Parameters)
     TestFalse(TEXT("Waits for the delay"),SlayerRules::CanRespawn(14.9,Victim.ReturnAt,false));
     TestTrue(TEXT("Returns after it"),SlayerRules::CanRespawn(15,Victim.ReturnAt,false));
     TestFalse(TEXT("Nobody returns during results"),SlayerRules::CanRespawn(99,Victim.ReturnAt,true));
+    return true;
+}
+
+// Real starts and capsules in a bare world. A null controller is on the Red side.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEternumSpawnSelection, "Eternum.Match.SpawnSelection",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEternumSpawnSelection::RunTest(const FString& Parameters)
+{
+    UWorld* World=UWorld::CreateWorld(EWorldType::Game,false);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    FActorSpawnParameters Always;
+    Always.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto Place=[&](const TCHAR* Tag,const FVector& At)
+    {
+        APlayerStart* Start=World->SpawnActor<APlayerStart>(At,FRotator::ZeroRotator,Always);
+        if (Start) Start->PlayerStartTag=Tag;
+        return Start;
+    };
+    ASlayerMode* Mode=World->SpawnActor<ASlayerMode>();
+    Place(TEXT("Blue"),FVector(-2000,0,300));
+    Place(TEXT("None"),FVector(-1000,0,300));
+    if (TestNotNull(TEXT("Game mode"),Mode))
+    {
+        TestNull(TEXT("Never an untagged or enemy start"),Mode->ChoosePlayerStart_Implementation(nullptr));
+        APlayerStart* Near=Place(TEXT("Red"),FVector(0,0,300));
+        APlayerStart* Far=Place(TEXT("Red"),FVector(1000,500,300));
+        TestTrue(TEXT("Best team start"),Mode->ChoosePlayerStart_Implementation(nullptr)==Near);
+        World->SpawnActor<ACharacter>(FVector(0,0,300),FRotator::ZeroRotator,Always);
+        TestTrue(TEXT("Blocked start is skipped"),Mode->ChoosePlayerStart_Implementation(nullptr)==Far);
+        World->SpawnActor<ACharacter>(FVector(1000,500,300),FRotator::ZeroRotator,Always);
+        AActor* Fallback=Mode->ChoosePlayerStart_Implementation(nullptr);
+        TestTrue(TEXT("All blocked still stays on the team"),Fallback==Near || Fallback==Far);
+    }
+    GEngine->DestroyWorldContext(World);
+    World->DestroyWorld(false);
     return true;
 }
 #endif

@@ -19,6 +19,9 @@ public:
  UPROPERTY(Replicated) int32 Kills=0;
  UPROPERTY(Replicated) int32 Deaths=0;
  UPROPERTY(Replicated) float ReturnAt=0;
+ // Server only. Set once this player has left, so nothing spawns them again.
+ bool bLeaving=false;
+ UFUNCTION(Server,Reliable) void ServerLeave();
 };
 // One scoreboard row, frozen when the match ends so leavers stay in the results.
 USTRUCT()
@@ -29,9 +32,11 @@ struct FSlayerLine {
  UPROPERTY() int32 Kills=0;
  UPROPERTY() int32 Deaths=0;
  UPROPERTY() int32 Assists=0;
+ UPROPERTY() int32 PlayerId=0;
 };
+FSlayerLine MakeSlayerLine(const ARoster& Stats);
 DECLARE_MULTICAST_DELEGATE(FSlayerResultEvent);
-// Local players only: leaves the match for the front end.
+// The only way out of a match, for menus and HUD. Call on a local player; the server does the cleanup.
 void LeaveMatch(class APlayerController* PC);
 UCLASS()
 class ARoundState : public AGameStateBase {
@@ -101,8 +106,13 @@ public:
  void HandleStartingNewPlayer_Implementation(APlayerController* PC) override;
  AActor* ChoosePlayerStart_Implementation(AController* C) override;
  void Tick(float D) override;
+ void RestartPlayer(AController* C) override;
  void Assign(AController* C);
  void ResetRound();
+ // Server only. A remote client loses its own pawn and stats; the host ends the match for everyone.
+ void Leave(APlayerController* PC);
+ // Removes every bot and match pawn, then clears the match.
+ void CloseMatch();
  // Clears everything a match leaves behind, except team assignment and pawns.
  void ClearMatch();
  void EndMatch();
@@ -110,6 +120,9 @@ public:
  void HandleElimination(class AVanguard* Unit, ARoster* Victim, ARoster* Killer);
  TMap<FVector,float> Danger;
  float FillAt=0;
+ bool bPawnsCleared=false, bHostClosing=false;
+ FTimerHandle HostExit;
+ double SpawnWarnedAt=-10;
 };
 UCLASS(Config=Game)
 class AVanguard : public ACharacter {
